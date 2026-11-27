@@ -38,6 +38,7 @@ func init() {
 		featureflags.ApplyCLIOverrides(cmd.Flags())
 		installDockerCmd.Hidden = !featureflags.IsEnabled(featureflags.Experimental)
 		installOneAgentCmd.Flags().Lookup("host-property").Hidden = !featureflags.IsEnabled(featureflags.OneAgentHostProperties)
+		installOtelCmd.Flags().Lookup("runtime").Usage = runtimeFlagUsage(installOtelRuntimeUsage)
 		defaultInstallHelp(cmd, args)
 	})
 }
