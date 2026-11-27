@@ -23,7 +23,7 @@ Layout: install logic in `pkg/installer/otel/dotnet/` (no imports from `otel`), 
 - [x] 4.1 Create `dotnet/extract.go`: zip extraction below a target directory, rejecting traversal, absolute and symlink entries, bounded total size (512 MB); verify in `dotnet/extract_test.go` with generated archives: normal, traversal entry, oversized
 - [x] 4.2 Create `dotnet/layout.go`: per-platform expected files (`VERSION`, the startup hook, the platform's native library) and validation that names the first missing item; the installed version is read from `VERSION`; verify in `dotnet/layout_test.go`: valid layout, each platform's missing-file case
 - [x] 4.3 Create `dotnet/install.go`: orchestration (resolve, reuse if current, download, verify, extract into a sibling temporary directory, validate, swap, record version), install root and clients injected, failure stages named, user-fixable causes distinguished (no network, not writable, disk full); verify in `dotnet/install_test.go` with a fake release server: fresh install, already current (no download), newer release, failure keeps the previous version, interrupted first install leaves nothing, release unreachable with and without an existing installation, not-writable root
-- [ ] 4.4 Add `logger.Debug` lines for the selected archive, URLs, verification results and install paths; verify with `--debug` in the manual run (task 6.3)
+- [x] 4.4 Add `logger.Debug` lines for the selected archive, URLs, verification results and install paths; verify with `--debug` in the manual run (task 6.3)
 
 ## 5. Plan, prerequisites and wiring
 
@@ -37,7 +37,7 @@ Layout: install logic in `pkg/installer/otel/dotnet/` (no imports from `otel`), 
 
 - [x] 6.1 Run `make test` and `make lint`; both pass, and `GOOS=windows go vet ./...` and `GOOS=linux go vet ./...` are clean
 - [x] 6.2 Add the `CHANGELOG.md` `[Unreleased]` "Added" entry for the .NET plan and instrumentation install (behind the flag); verify the entry renders under `[Unreleased]`
-- [ ] 6.3 Manual run on macOS with `DTWIZ_DOTNET_OTEL=true dtwiz install otel --dry-run` and then a confirmed run against the example projects in `examples/dotnet-*`: preview correct, nothing changed on dry run, instrumentation installed under `~/.opentelemetry/dotnet/`, checksum verified (and attestation when `gh` is signed in), running process untouched, manual outcome shown; repeat on Linux (glibc and musl) and Windows where available and record gaps
+- [x] 6.3 Manual run on macOS with `DTWIZ_DOTNET_OTEL=true dtwiz install otel --dry-run` and then a confirmed run against the example projects in `examples/dotnet-*`: preview correct, nothing changed on dry run, instrumentation installed under `~/.opentelemetry/dotnet/`, checksum verified (and attestation when `gh` is signed in), running process untouched, manual outcome shown; repeat on Linux (glibc and musl) and Windows where available and record gaps
 - [x] 6.4 Run `openspec validate add-dotnet-otel-plan-and-install --strict`; it passes
 
 ## 7. Shared build properties (found in the first manual preview)
@@ -62,7 +62,7 @@ Layout: install logic in `pkg/installer/otel/dotnet/` (no imports from `otel`), 
 
 - [x] 10.1 Make `Install` in `pkg/installer/otel/dotnet/install.go` return a valid existing installation without release lookup, download or verification; only an invalid directory is reinstalled; update `dotnet/install_test.go`: installed and newer release exists (no request reaches the server), installed and server down, broken installation replaced, failed reinstall of a broken installation leaves its content, fresh install and unsupported platform unchanged
 - [x] 10.2 Remove the reuse prompt for an unreachable release from `dotnet_plan.go` and its tests, report "already installed" for a reused installation; verify in `dotnet_plan_test.go`
-- [x] 10.3 Preview: one "Use installed ... in <dir>" line and no verify line when installed, download and verify lines otherwise; verify in `dotnet_plan_test.go` and by running the plan against the real installation made in task 6.3's smoke test
+- [x] 10.3 Preview: one "Use installed ... in `<dir>`" line and no verify line when installed, download and verify lines otherwise; verify in `dotnet_plan_test.go` and by running the plan against the real installation made in task 6.3's smoke test
 
 ## 11. Walkthrough link in the outcome
 
