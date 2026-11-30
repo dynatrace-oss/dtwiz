@@ -40,9 +40,9 @@ Upstream facts, verified against release v1.20.0 (2026-11-20) of `open-telemetry
 
 ### D3. Prerequisite check via `dotnet --list-runtimes`
 
-`dotnet` is located with the existing lookup seam; installed runtimes come from `dotnet --list-runtimes` (the `Microsoft.NETCore.App` lines) and are compared by major version with the service's target framework: the same or a newer installed major passes, as the spec says. Multi-target services pass when any listed framework is satisfied. Unknown frameworks, and runtime listings that fail or cannot be parsed, pass with a note instead of blocking. A missing `dotnet` or no matching runtime gives per-service reasons and, if no service remains, the manual outcome. `Microsoft.AspNetCore.App` is not checked separately: the project reading does not record whether a service is a web service, and the ASP.NET runtime is installed together with the shared runtime in the usual installs. *Alternative:* require the SDK (rejected: published apps run with the runtime alone).
+`dotnet` is located with the existing lookup seam; installed runtimes come from `dotnet --list-runtimes` (the `Microsoft.NETCore.App` lines) and are compared by major version with the service's target framework: the installed runtimes must include exactly the service's major (changed from "the same or a newer major" in `add-dotnet-otel-launch`, see below). Multi-target services pass when any listed framework is satisfied. Unknown frameworks, and runtime listings that fail or cannot be parsed, pass with a note instead of blocking. A missing `dotnet` or no matching runtime gives per-service reasons and, if no service remains, the manual outcome. `Microsoft.AspNetCore.App` is not checked separately: the project reading does not record whether a service is a web service, and the ASP.NET runtime is installed together with the shared runtime in the usual installs. *Alternative:* require the SDK (rejected: published apps run with the runtime alone).
 
-A newer installed major only runs an older app when .NET rolls forward, which is not the default. Step 4 must therefore either set `DOTNET_ROLL_FORWARD` for the launched process or re-check strictly; this change does not launch anything.
+A newer installed major only runs an older app when .NET rolls forward, which is not the default. Decided in `add-dotnet-otel-launch`: the check is strict (exact major) and `DOTNET_ROLL_FORWARD` is not set, so a service that would fail at start-up is reported in the preview instead; the note names the majors that are installed.
 
 ### D4. Install location and layout
 
@@ -59,6 +59,8 @@ Entries are written only below the temporary directory (path-clean and prefix ch
 The optional `additional-deps-*` files (`generate-additional-deps.*`, the copy plan and per-framework deps files) are extracted but unused: the upstream activation script sets only the startup hook and profiler variables, and they are meant for scenarios with assembly conflicts that step 4 does not cover.
 
 ### D7. Execute ends in the manual outcome until step 4
+
+> Superseded by `add-dotnet-otel-launch`: once step 4 ships, `Execute` launches the services and the manual outcome remains only for services that are not instrumented automatically.
 
 `Execute` = (install or reuse) then the existing manual-steps outcome with a line saying that automatic launch is not available yet. This mirrors Go's "toolchain not installed" outcome and keeps the flag-gated flow shippable without the launch code. Ctrl+C is handled with a context like Go's `Execute`, and the temporary directory is cleaned on cancel.
 

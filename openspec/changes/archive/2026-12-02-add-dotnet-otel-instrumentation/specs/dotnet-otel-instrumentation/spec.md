@@ -143,7 +143,13 @@ The system SHALL activate the instrumentation by setting environment variables o
 
 ### Requirement: Supported application targets
 
-The system SHALL instrument framework-dependent applications on modern .NET. Self-contained and native-AOT applications SHALL be reported as not supported by this method. .NET Framework applications, IIS-hosted applications and Windows services SHALL be reported as not supported initially.
+The system SHALL instrument framework-dependent applications on a modern .NET version the upstream instrumentation supports (.NET 10 or newer for the current release). Self-contained and native-AOT applications SHALL be reported as not supported by this method. .NET Framework applications, IIS-hosted applications and Windows services SHALL be reported as not supported initially.
+
+#### Scenario: Runtime version below the supported minimum
+
+- **GIVEN** a service targeting `net8.0`
+- **WHEN** the plan is built
+- **THEN** the service is marked as not supported with the reason that the instrumentation needs .NET 10 or newer
 
 #### Scenario: Self-contained application
 

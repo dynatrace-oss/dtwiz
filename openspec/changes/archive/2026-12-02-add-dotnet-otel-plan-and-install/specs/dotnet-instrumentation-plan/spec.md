@@ -23,9 +23,29 @@ While the `DTWIZ_DOTNET_OTEL` flag is enabled, selecting a detected .NET project
 - **WHEN** `dtwiz install otel` runs in a directory containing a .NET project
 - **THEN** no .NET plan is built and behavior is unchanged
 
+### Requirement: Supported .NET version
+
+A service SHALL be planned only when it targets a .NET version the upstream instrumentation supports: .NET 10 or newer for the current release. A service below that minimum SHALL be reported with its reason and SHALL NOT be launched, because the instrumentation would not attach and the service would run without telemetry.
+
+#### Scenario: Target framework below the instrumentation's minimum
+
+- **GIVEN** a service targets `net8.0`
+- **AND** a .NET 8 runtime is installed
+- **WHEN** the plan is built
+- **THEN** the service is marked "targets .NET 8, the instrumentation needs .NET 10 or newer"
+- **AND** it is not part of the actions of the plan
+- **AND** it is not launched, because the instrumentation would not attach and the service would run without telemetry
+
+#### Scenario: Multi-target service with one supported framework
+
+- **GIVEN** a service targets `net8.0` and `net10.0`
+- **AND** a .NET 10 runtime is installed
+- **WHEN** the plan is built
+- **THEN** the service is planned and only `net10.0` is required
+
 ### Requirement: Prerequisite check
 
-Before showing the plan, the system SHALL check that the `dotnet` command is available and that, for each supported service, an installed .NET runtime of the service's target framework major version (or a newer major version, when roll-forward applies) is present. A failed check SHALL end in the manual-steps outcome with an actionable message and SHALL NOT download or change anything.
+Before showing the plan, the system SHALL check that the `dotnet` command is available and that, for each supported service, an installed .NET runtime of exactly the service's target framework major version is present, because a newer major version does not run an older application by default and dtwiz does not change that. A failed check SHALL end in the manual-steps outcome with an actionable message and SHALL NOT download or change anything.
 
 #### Scenario: dotnet missing
 
@@ -38,9 +58,17 @@ Before showing the plan, the system SHALL check that the `dotnet` command is ava
 #### Scenario: Runtime for the target framework missing
 
 - **GIVEN** a service targets `net8.0`
-- **AND** no .NET 8 (or newer) runtime is installed
+- **AND** no .NET 8 runtime is installed
 - **WHEN** the plan is built
 - **THEN** the service is marked "requires .NET 8 runtime, not installed"
+- **AND** it is not part of the actions of the plan
+
+#### Scenario: Only a newer runtime is installed
+
+- **GIVEN** a service targets `net6.0`
+- **AND** only a .NET 8 runtime is installed
+- **WHEN** the plan is built
+- **THEN** the service is marked "requires .NET 6 runtime, not installed (found .NET 8)"
 - **AND** it is not part of the actions of the plan
 
 #### Scenario: Unknown target framework
@@ -203,23 +231,16 @@ The system SHALL ask for confirmation after the preview, defaulting to yes. `--y
 - **WHEN** the preview has been shown
 - **THEN** the plan runs without a prompt
 
-### Requirement: Outcome until launching ships
+### Requirement: Outcome of executing the plan
 
-Executing the plan SHALL install the instrumentation as specified in `dotnet-instrumentation-install` and SHALL then end in the manual-steps outcome. Until launching ships it SHALL NOT stop running processes, build or start any service, SHALL NOT modify the project, and the preview SHALL say once that stopping, building and launching are not performed yet.
+Executing the plan SHALL install the instrumentation as specified in `dotnet-instrumentation-install` and SHALL then stop, build and launch the services as specified in `dotnet-instrumentation-launch`. Nothing SHALL be stopped, built or launched when the installation fails, and the project SHALL NOT be modified.
 
 #### Scenario: Install succeeded
 
 - **GIVEN** the installation completed
-- **WHEN** execution ends
+- **WHEN** execution continues
 - **THEN** the user sees where the instrumentation was installed
-- **AND** the manual-steps outcome is shown
-- **AND** running instances of the project keep running
-
-#### Scenario: Preview states what is not performed yet
-
-- **GIVEN** launching is not available yet
-- **WHEN** the plan preview is shown
-- **THEN** it states once that stopping, building and launching the services are not performed yet
+- **AND** the services are stopped, built and launched as specified in `dotnet-instrumentation-launch`
 
 #### Scenario: Install failed
 
@@ -228,23 +249,60 @@ Executing the plan SHALL install the instrumentation as specified in `dotnet-ins
 - **THEN** the command returns an error naming the failed stage
 - **AND** the project and running processes are unchanged
 
-#### Scenario: Interrupted
+#### Scenario: Interrupted during the installation
 
-- **GIVEN** the user presses Ctrl+C during execution
+- **GIVEN** the user presses Ctrl+C during the installation
 - **WHEN** the interruption is handled
 - **THEN** the operation stops promptly
 - **AND** no partially installed instrumentation is left behind
+- **AND** no process has been stopped
+
+### Requirement: Manual steps content
+
+The manual steps SHALL say that the project, or the listed services, can't be instrumented automatically and why; then show the walkthrough link introduced by "For manual instrumentation follow:"; then the exporter environment for the local collector: the OTLP endpoint, the HTTP protobuf protocol and delta metrics temporality. They SHALL NOT include the `OTEL_*_EXPORTER` variables, which only the automatic instrumentation reads, activation variables, a service name or a Dynatrace token.
+
+#### Scenario: Nothing can be instrumented
+
+- **GIVEN** every service of the project is skipped, for example because it targets .NET 8
+- **WHEN** the plan preview is shown and the plan is executed
+- **THEN** the preview names each service with its reason and says the application is not instrumented automatically
+- **AND** the outcome says the project can't be instrumented automatically and lists each service with its reason
+- **AND** the walkthrough link and the exporter environment for the local collector follow
+
+#### Scenario: Only some services are skipped
+
+- **GIVEN** one service is launched and another is skipped
+- **WHEN** the plan is executed
+- **THEN** the outcome does not call the whole project non-instrumentable
+- **AND** the manual steps follow the services that are skipped
+
+#### Scenario: No credential in the manual steps
+
+- **GIVEN** manual steps are printed
+- **WHEN** their content is inspected
+- **THEN** it contains no token, no activation variable and no service name
+
+### Requirement: Preview names services left to manual steps
+
+The plan preview SHALL name each service that is not instrumented automatically with its reason, and SHALL say that such services are not built or launched and that manual steps follow the run.
+
+#### Scenario: Some services are skipped
+
+- **GIVEN** one service is launched and another is skipped
+- **WHEN** the plan preview is shown
+- **THEN** the skipped service is named with its reason
+- **AND** a line says that services that are not instrumented automatically are not built or launched and that manual steps follow the run
 
 ### Requirement: Walkthrough link in the outcome
 
-The manual-steps outcome SHALL show "Instrument your .NET app" as a link to the Dynatrace .NET walkthrough: right after the statement that automatic launch is not available yet, and after the reason of a manual plan. Where the terminal cannot show links, the address SHALL be shown below the text. The link SHALL be shown once in the flow.
+The manual-steps outcome SHALL show "Instrument your .NET app" as a link to the Dynatrace .NET walkthrough, introduced by "For manual instrumentation follow:", after the reason of a manual plan and after the services that are not instrumented automatically. It SHALL NOT be shown when every service was launched. Where the terminal cannot show links, the address SHALL be shown below the text. The link SHALL be shown once in the flow.
 
-#### Scenario: After a successful install
+#### Scenario: After services that are not instrumented automatically
 
-- **GIVEN** the instrumentation was installed or found installed
+- **GIVEN** the plan launched some services and skipped others as not supported
 - **WHEN** execution ends
-- **THEN** the statement that automatic launch is not available yet is followed directly by "Instrument your .NET app"
-- **AND** that text is a link to the walkthrough
+- **THEN** the skipped services are named with their reasons
+- **AND** "Instrument your .NET app" follows, as a link to the walkthrough
 
 #### Scenario: Terminal without link support
 
