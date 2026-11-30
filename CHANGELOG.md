@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-11-30
+
 ### Added
 
 - `dotnet-otel` feature flag (`--dotnet-otel` or `DTWIZ_DOTNET_OTEL=true`, off by default) gating upcoming .NET OpenTelemetry auto-instrumentation support.
+- Windows SmartScreen guidance (`docs/troubleshooting/windows-smartscreen-guidance.md`, linked from the README) explains how to check the Dynatrace LLC signature before running the binary.
+
+### Changed
+
+- Release: the Windows `dtwiz` binaries are now Authenticode-signed by Dynatrace, and the zips and `checksums.txt` cover the signed files. Snapshot and fork builds stay unsigned.
 
 ## [1.16.0] - 2026-11-18
 
@@ -702,7 +709,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bootstrap install scripts (`scripts/install.sh`, `scripts/install.ps1`)
 - Embedded Go templates for Dynakube CR, OTel Collector config, and AWS config
 
-[Unreleased]: https://github.com/dynatrace-oss/dtwiz/compare/v1.16.0...HEAD
+[Unreleased]: https://github.com/dynatrace-oss/dtwiz/compare/v1.17.0...HEAD
+[1.17.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.13.0...v1.14.0
