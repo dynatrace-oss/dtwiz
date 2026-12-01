@@ -60,6 +60,9 @@ func WithoutActivation(env []string) []string {
 // from. A failed build returns a *BuildError with the end of the output.
 func Build(ctx context.Context, run BuildRunner, s Service, env []string) (library string, err error) {
 	args := []string{"build", s.ProjectFile, "--nologo", "-v", "quiet"}
+	if s.TargetFramework != "" && len(s.Frameworks) > 1 {
+		args = append(args, "-f", s.TargetFramework)
+	}
 	out, err := run(ctx, s.Dir, WithoutActivation(env), args...)
 	if err != nil {
 		return "", &BuildError{Service: s.Name, Output: tailLines(out, maxBuildOutputLines), Err: err}
@@ -92,7 +95,10 @@ func tailLines(s string, n int) string {
 // when MSBuild cannot say or the file does not exist.
 func msbuildTargetPath(ctx context.Context, run BuildRunner, s Service, env []string) string {
 	args := []string{"msbuild", s.ProjectFile, "-nologo", "-getProperty:TargetPath"}
-	if len(s.Frameworks) > 1 {
+	switch {
+	case s.TargetFramework != "" && len(s.Frameworks) > 1:
+		args = append(args, "-p:TargetFramework="+s.TargetFramework)
+	case len(s.Frameworks) > 1:
 		args = append(args, "-p:TargetFramework="+s.Frameworks[0])
 	}
 	out, err := run(ctx, s.Dir, WithoutActivation(env), args...)

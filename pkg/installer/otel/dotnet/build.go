@@ -146,7 +146,7 @@ func findArtifactsLibrary(s Service, name string) (path string, written time.Tim
 		projectBin := filepath.Join(dir, "artifacts", "bin", project)
 		if entries, err := os.ReadDir(projectBin); err == nil {
 			for _, e := range entries {
-				if !e.IsDir() {
+				if !e.IsDir() || !artifactsDirMatches(e.Name(), s) {
 					continue
 				}
 				lib := filepath.Join(projectBin, e.Name(), name+".dll")
@@ -174,10 +174,24 @@ func findArtifactsLibrary(s Service, name string) (path string, written time.Tim
 	return "", time.Time{}, false
 }
 
+// artifactsDirMatches reports whether an artifacts output directory belongs to
+// the service's target framework. A project that targets several frameworks
+// gets <config>_<tfm> directories; one that targets a single framework gets
+// <config> only, which always matches.
+func artifactsDirMatches(dir string, s Service) bool {
+	if s.TargetFramework == "" || len(s.Frameworks) < 2 {
+		return true
+	}
+	return strings.HasSuffix(strings.ToLower(dir), "_"+strings.ToLower(s.TargetFramework))
+}
+
 // candidateFrameworks lists the framework directories to look in below a
 // configuration directory: the service's own frameworks, or every directory
 // when they are unknown.
 func candidateFrameworks(configDir string, s Service) []string {
+	if s.TargetFramework != "" {
+		return []string{s.TargetFramework}
+	}
 	if len(s.Frameworks) > 0 {
 		return s.Frameworks
 	}
@@ -204,5 +218,9 @@ func defaultLibrary(s Service) string {
 	if name == "" {
 		name = s.Name
 	}
-	return filepath.Join(s.Dir, "bin", "Debug", s.Frameworks[0], name+".dll")
+	framework := s.Frameworks[0]
+	if s.TargetFramework != "" {
+		framework = s.TargetFramework
+	}
+	return filepath.Join(s.Dir, "bin", "Debug", framework, name+".dll")
 }

@@ -111,3 +111,45 @@ func TestParseNetCoreRuntimeMajors(t *testing.T) {
 		t.Errorf("majors = %v, want [6 8]", got)
 	}
 }
+
+func TestChooseTargetFramework(t *testing.T) {
+	tests := []struct {
+		name       string
+		frameworks []string
+		installed  []int
+		known      bool
+		want       string
+	}{
+		{"highest supported with runtime", []string{"net8.0", "net10.0"}, []int{8, 10}, true, "net10.0"},
+		{"declared order does not matter", []string{"net10.0", "net8.0"}, []int{8, 10}, true, "net10.0"},
+		{"only the installed one", []string{"net10.0", "net11.0"}, []int{10}, true, "net10.0"},
+		{"runtimes unknown picks highest supported", []string{"net8.0", "net10.0", "net11.0"}, nil, false, "net11.0"},
+		{"single framework is not chosen", []string{"net10.0"}, []int{10}, true, ""},
+		{"none supported", []string{"net8.0", "net9.0"}, []int{8, 9}, true, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := dotnet.Service{Name: "Api", Frameworks: tt.frameworks}
+
+			got := chooseTargetFramework(s, tt.installed, tt.known)
+
+			if got != tt.want {
+				t.Errorf("chooseTargetFramework() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCheckDotNetPrerequisites_SetsTargetFrameworkForMultiTarget(t *testing.T) {
+	// Arrange
+	stubDotNet(t, true, runtimes10, nil)
+	services := []dotnet.Service{{Name: "Api", Frameworks: []string{"net8.0", "net10.0"}}}
+
+	// Act
+	res := checkDotNetPrerequisites(services)
+
+	// Assert
+	if !res.Services[0].Instrumented || res.Services[0].Service.TargetFramework != "net10.0" {
+		t.Errorf("service = %+v, want instrumented with TargetFramework net10.0", res.Services[0])
+	}
+}

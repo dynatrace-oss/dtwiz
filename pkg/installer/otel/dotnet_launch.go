@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
@@ -15,7 +16,68 @@ import (
 var (
 	dotnetLaunchFn = launchDotnetService
 	dotnetLogDirFn = dotnet.DefaultLogDir
+
+	dotnetPortFreeFn = dotnet.PortFree
+	dotnetFreePortFn = dotnet.FreePort
 )
+
+// listenEnvKeys are the variables that set the addresses an ASP.NET Core
+// application listens on; one the user has set is left alone.
+var listenEnvKeys = []string{"ASPNETCORE_URLS", "ASPNETCORE_HTTP_PORTS", "ASPNETCORE_HTTPS_PORTS", "DOTNET_URLS"}
+
+// withoutListenEnv returns env without the listen variables and the names of
+// those it removed.
+func withoutListenEnv(env []string) (out []string, removed []string) {
+	out = make([]string, 0, len(env))
+	for _, kv := range env {
+		key, _, _ := strings.Cut(kv, "=")
+		if isListenEnvKey(key) {
+			removed = append(removed, key)
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out, removed
+}
+
+func isListenEnvKey(key string) bool {
+	for _, k := range listenEnvKeys {
+		if strings.EqualFold(key, k) {
+			return true
+		}
+	}
+	return false
+}
+
+// withListenURL gives a service its own address. Without launchSettings.json
+// every ASP.NET Core service would listen on port 5000 and all but one would
+// fail, so the service gets the HTTP address of its launch profile, or a free
+// port when it has none or the port is taken (by another service of this run
+// or by something else on the machine). used holds the ports handed out.
+func withListenURL(env []string, s DotnetServicePlan, used map[int]bool) []string {
+	for _, kv := range env {
+		key, _, _ := strings.Cut(kv, "=")
+		if isListenEnvKey(key) {
+			return env
+		}
+	}
+	address := dotnet.LaunchSettingsHTTPURL(s.Dir)
+	port := dotnet.URLPort(address)
+	if port == 0 || used[port] || !dotnetPortFreeFn(port) {
+		free, err := dotnetFreePortFn()
+		if err != nil {
+			logger.Debug("no free port for dotnet service", "service", s.Name, "err", err)
+			return env
+		}
+		if port != 0 {
+			fmt.Printf("  %s: port %d is taken, using %d\n", s.Name, port, free)
+		}
+		port = free
+		address = fmt.Sprintf("http://localhost:%d", port)
+	}
+	used[port] = true
+	return append(env, "ASPNETCORE_URLS="+address)
+}
 
 // launchServices starts every instrumented service whose build did not fail,
 // whether or not it was running before. A service that cannot be started is
@@ -28,11 +90,21 @@ func (p *DotnetInstrumentationPlan) launchServices() (procs []*ManagedProcess, f
 		return nil, p.launchableNames()
 	}
 	fmt.Println()
+	usedPorts := map[int]bool{}
+	// One address set in the user's environment suits a single service; for
+	// several it would make all of them listen on the same port.
+	parent := os.Environ()
+	if len(p.launchableNames()) > 1 {
+		var removed []string
+		parent, removed = withoutListenEnv(parent)
+		logger.Debug("ignoring listen variables of the environment", "variables", removed)
+	}
 	for _, s := range p.Services {
 		if !s.Instrumented || s.BuildFailed {
 			continue
 		}
-		env := dotnetServiceEnv(os.Environ(), p.EnvVars, s.ServiceName)
+		env := dotnetServiceEnv(parent, p.EnvVars, s.ServiceName)
+		env = withListenURL(env, s, usedPorts)
 		mp, err := dotnetLaunchFn(s, env, logDir)
 		if err != nil {
 			fmt.Printf("  Failed to start %s: %v\n", s.Name, err)

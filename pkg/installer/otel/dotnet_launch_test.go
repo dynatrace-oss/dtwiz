@@ -140,3 +140,146 @@ func TestDotnetLaunchCmd_UnknownLibraryIsAnError(t *testing.T) {
 		t.Error("dotnetLaunchCmd() error = nil, want an error for an unknown library")
 	}
 }
+
+func stubDotnetPorts(t *testing.T, taken map[int]bool, free ...int) {
+	t.Helper()
+	oldFree, oldPick := dotnetPortFreeFn, dotnetFreePortFn
+	t.Cleanup(func() { dotnetPortFreeFn, dotnetFreePortFn = oldFree, oldPick })
+	dotnetPortFreeFn = func(port int) bool { return !taken[port] }
+	dotnetFreePortFn = func() (int, error) {
+		port := free[0]
+		free = free[1:]
+		return port, nil
+	}
+}
+
+func envValue(env []string, key string) string {
+	for _, kv := range env {
+		if k, v, _ := strings.Cut(kv, "="); k == key {
+			return v
+		}
+	}
+	return ""
+}
+
+func serviceWithProfile(t *testing.T, name, url string) DotnetServicePlan {
+	t.Helper()
+	dir := t.TempDir()
+	if url != "" {
+		writeDotNetFile(t, dir, "Properties/launchSettings.json", `{"profiles":{"http":{"commandName":"Project","applicationUrl":"`+url+`"}}}`)
+	}
+	return DotnetServicePlan{Service: dotnet.Service{Name: name, Dir: dir}}
+}
+
+func TestWithListenURL_UsesLaunchProfileAddress(t *testing.T) {
+	// Arrange
+	stubDotnetPorts(t, nil)
+	s := serviceWithProfile(t, "Basket", "http://localhost:5221")
+
+	// Act
+	env := withListenURL(nil, s, map[int]bool{})
+
+	// Assert
+	if got := envValue(env, "ASPNETCORE_URLS"); got != "http://localhost:5221" {
+		t.Errorf("ASPNETCORE_URLS = %q, want http://localhost:5221", got)
+	}
+}
+
+func TestWithListenURL_TwoServicesWithTheSamePortGetDifferentOnes(t *testing.T) {
+	// Arrange
+	stubDotnetPorts(t, nil, 45001)
+	a := serviceWithProfile(t, "A", "http://localhost:5000")
+	b := serviceWithProfile(t, "B", "http://localhost:5000")
+	used := map[int]bool{}
+
+	// Act
+	var out string
+	envA := withListenURL(nil, a, used)
+	helpers.CaptureStdout(t, func() { out = envValue(withListenURL(nil, b, used), "ASPNETCORE_URLS") })
+
+	// Assert
+	if got := envValue(envA, "ASPNETCORE_URLS"); got != "http://localhost:5000" {
+		t.Errorf("A = %q, want its profile address", got)
+	}
+	if out != "http://localhost:45001" {
+		t.Errorf("B = %q, want http://localhost:45001", out)
+	}
+}
+
+func TestWithListenURL_PortInUseAndNoProfileGetFreePort(t *testing.T) {
+	// Arrange
+	stubDotnetPorts(t, map[int]bool{5221: true}, 45002, 45003)
+	busy := serviceWithProfile(t, "Busy", "http://localhost:5221")
+	none := serviceWithProfile(t, "None", "")
+	used := map[int]bool{}
+
+	// Act
+	var busyURL string
+	helpers.CaptureStdout(t, func() { busyURL = envValue(withListenURL(nil, busy, used), "ASPNETCORE_URLS") })
+	noneURL := envValue(withListenURL(nil, none, used), "ASPNETCORE_URLS")
+
+	// Assert
+	if busyURL != "http://localhost:45002" || noneURL != "http://localhost:45003" {
+		t.Errorf("busy = %q, none = %q, want free ports 45002 and 45003", busyURL, noneURL)
+	}
+}
+
+func TestWithListenURL_KeepsUserSetting(t *testing.T) {
+	// Arrange
+	stubDotnetPorts(t, nil)
+	s := serviceWithProfile(t, "Basket", "http://localhost:5221")
+	env := []string{"ASPNETCORE_URLS=http://0.0.0.0:9000"}
+
+	// Act
+	got := withListenURL(env, s, map[int]bool{})
+
+	// Assert
+	if len(got) != 1 || got[0] != env[0] {
+		t.Errorf("env = %v, want it unchanged", got)
+	}
+}
+
+func TestLaunchServices_InheritedListenVariablesIgnoredForSeveralServices(t *testing.T) {
+	// Arrange
+	t.Setenv("ASPNETCORE_URLS", "http://0.0.0.0:9000")
+	stubDotnetPorts(t, nil, 45010, 45011)
+	plan := twoServicePlan(t)
+	var envs [][]string
+	stubDotnetLaunch(t, func(s DotnetServicePlan, env []string, _ string) (*ManagedProcess, error) {
+		envs = append(envs, env)
+		return &ManagedProcess{Name: s.Name}, nil
+	})
+
+	// Act
+	helpers.CaptureStdout(t, func() { plan.launchServices() })
+
+	// Assert
+	if len(envs) != 2 {
+		t.Fatalf("launched %d services, want 2", len(envs))
+	}
+	a, b := envValue(envs[0], "ASPNETCORE_URLS"), envValue(envs[1], "ASPNETCORE_URLS")
+	if a == "" || a == "http://0.0.0.0:9000" || a == b {
+		t.Errorf("ASPNETCORE_URLS = %q and %q, want two distinct addresses of their own", a, b)
+	}
+}
+
+func TestLaunchServices_InheritedListenVariableKeptForSingleService(t *testing.T) {
+	// Arrange
+	t.Setenv("ASPNETCORE_URLS", "http://0.0.0.0:9000")
+	stubDotnetPorts(t, nil)
+	plan := twoServicePlan(t)
+	plan.Services[0].BuildFailed = true
+	var got string
+	stubDotnetLaunch(t, func(s DotnetServicePlan, env []string, _ string) (*ManagedProcess, error) {
+		got = envValue(env, "ASPNETCORE_URLS")
+		return &ManagedProcess{Name: s.Name}, nil
+	})
+
+	// Act
+	helpers.CaptureStdout(t, func() { plan.launchServices() })
+
+	// Assert
+	if got != "http://0.0.0.0:9000" {
+		t.Errorf("ASPNETCORE_URLS = %q, want the user's value", got)
+	}
+}

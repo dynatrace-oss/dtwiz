@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- With the `dotnet-otel` flag on, `dtwiz install otel` finds the built library of .NET services in the artifacts output layout (`UseArtifactsOutput`) and by asking MSBuild, and reports a build that leaves no library instead of launching a missing file. xUnit v3/MSTest/NUnit/TUnit test projects, MAUI and mobile apps, and Aspire AppHost projects are no longer treated as services.
+- With the `dotnet-otel` flag on, `dtwiz install otel` finds the built library of .NET services in the artifacts output layout (`UseArtifactsOutput`) and by asking MSBuild, and reports a build that leaves no library instead of launching a missing file. xUnit v3/MSTest/NUnit/TUnit test projects, MAUI and mobile apps, and Aspire AppHost projects are no longer treated as services. Launched services each get their own listen address (the HTTP address of their `launchSettings.json` profile, or a free port when it is taken or missing) instead of all binding port 5000. For an Aspire app the services are not launched one by one; the manual steps say to start the AppHost with the instrumentation environment.
 
 ### Added
 

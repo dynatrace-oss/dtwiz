@@ -160,6 +160,34 @@ A launched service SHALL receive the activation and exporter environment shown i
 - **WHEN** the project and the dtwiz directories are inspected
 - **THEN** no generated file holds the launch environment
 
+### Requirement: Each service listens on its own address
+
+Unless the user's environment already sets one, a launched service SHALL be given the HTTP address of its `launchSettings.json` profile, or a free port when it has none or the port is taken. A change from the profile's port SHALL be reported. HTTPS addresses SHALL NOT be used.
+
+#### Scenario: Launch profile address
+
+- **GIVEN** a service whose launch profile lists `http://localhost:5221`
+- **WHEN** it is launched and the port is free
+- **THEN** it listens on that address
+
+#### Scenario: Two services want the same port
+
+- **GIVEN** two services whose launch profiles list the same port
+- **WHEN** they are launched
+- **THEN** the first gets the port and the second a free one, and the change is reported
+
+#### Scenario: No launch profile
+
+- **GIVEN** a service without `launchSettings.json`
+- **WHEN** it is launched
+- **THEN** it gets a free port
+
+#### Scenario: Address set by the user
+
+- **GIVEN** `ASPNETCORE_URLS` is set in the environment dtwiz runs in
+- **WHEN** a service is launched
+- **THEN** its address is left as set
+
 ### Requirement: Credentials and previous environment are not passed on
 
 Dynatrace credentials SHALL be removed from the inherited environment and SHALL NOT be added, because the local collector holds them. The environment of the process that was stopped and the launch profiles of the project SHALL NOT be reproduced.
@@ -178,7 +206,7 @@ Dynatrace credentials SHALL be removed from the inherited environment and SHALL 
 
 ### Requirement: Preview states how services are started
 
-When the plan stops running processes, the preview SHALL say once that services are started with dtwiz's environment and without the project's launch profiles, so settings the previous process had are not carried over. The preview SHALL list a launch step for every supported service and SHALL no longer say that stopping, building and launching are not performed.
+When the plan stops running processes, the preview SHALL say once that services are started with dtwiz's environment and without the project's launch profiles (apart from the listen address), so settings the previous process had are not carried over. The preview SHALL list a launch step for every supported service and SHALL no longer say that stopping, building and launching are not performed.
 
 #### Scenario: Services were running
 

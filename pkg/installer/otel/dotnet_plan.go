@@ -123,9 +123,20 @@ func buildDotnetInstrumentationPlan(proj detectedProject, collectorEndpoint stri
 	plan := &DotnetInstrumentationPlan{Project: proj.ScannedProject, CollectorEndpoint: collectorEndpoint}
 	plan.ManualEnvVars = dotnetManualEnv(collectorEndpoint)
 
-	services := dotNetServices(proj.ScannedProject)
+	discovery := dotNetDiscovery(proj.ScannedProject)
+	services := discovery.Services
 	if len(services) == 0 {
 		plan.ManualReason = "no runnable .NET service was found in the project"
+		return plan
+	}
+	if len(discovery.AppHosts) > 0 {
+		// An Aspire app gets its endpoints, connection strings and
+		// dependencies from the AppHost; its services do not run on their own.
+		note := "started by the Aspire AppHost " + discovery.AppHosts[0]
+		for _, svc := range services {
+			plan.Services = append(plan.Services, DotnetServicePlan{Service: svc, Note: note})
+		}
+		plan.ManualReason = fmt.Sprintf("this is an Aspire app: the AppHost %s starts the services with their connection strings and dependencies, so they are not launched one by one. Start the AppHost with the instrumentation environment instead", discovery.AppHosts[0])
 		return plan
 	}
 
@@ -233,10 +244,6 @@ func (p *DotnetInstrumentationPlan) PrintPlanSteps() {
 		fmt.Printf("     Stop running processes (PIDs: %s) and their dotnet run/watch parents\n", strings.Join(pidStrs, ", "))
 	}
 	p.printBuilds()
-	fmt.Println("     Environment:")
-	for _, line := range environment.FormatPrintableEnvVars(p.EnvVars) {
-		fmt.Printf("       %s\n", line)
-	}
 	fmt.Println("     Launch:")
 	for _, s := range p.Services {
 		if !s.Instrumented {
@@ -257,7 +264,7 @@ func (p *DotnetInstrumentationPlan) PrintPlanSteps() {
 		fmt.Println("     Services that are not instrumented automatically are not built or launched; manual steps are printed after the run.")
 	}
 	if len(p.Project.RunningProcessIDs) > 0 {
-		fmt.Println("     Services start with the current environment and without launch profiles (launchSettings.json); settings of the stopped processes are not carried over.")
+		fmt.Println("     Services start with the current environment and without launch profiles (launchSettings.json) apart from the address; settings of the stopped processes are not carried over.")
 	}
 }
 
@@ -274,6 +281,7 @@ func (p *DotnetInstrumentationPlan) printLaunchNotes() {
 		return
 	}
 	fmt.Println("     Every service listed above is launched, whether or not it is running now.")
+	fmt.Println("     Each service listens on the HTTP address of its launch profile, or on a free port when that is taken or missing.")
 	if dir, err := dotnetLogDirFn(); err == nil {
 		fmt.Printf("     Output of the services and of the instrumentation goes to %s\n", dir)
 	}

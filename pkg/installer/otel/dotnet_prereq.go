@@ -85,6 +85,9 @@ func checkDotNetPrerequisites(services []dotnet.Service) dotNetPrerequisites {
 			check.Note = ".NET is not installed"
 		default:
 			check.Instrumented, check.Note = checkRuntimeFor(s, majors, runtimesKnown)
+			if check.Instrumented {
+				check.Service.TargetFramework = chooseTargetFramework(s, majors, runtimesKnown)
+			}
 		}
 		res.Services = append(res.Services, check)
 	}
@@ -141,6 +144,35 @@ func checkRuntimeFor(s dotnet.Service, installed []int, runtimesKnown bool) (ok 
 		note += " (found " + describeMajors(found) + ")"
 	}
 	return false, note
+}
+
+// chooseTargetFramework picks the framework a multi-target service is built
+// and launched for: the highest one the instrumentation supports and, when the
+// installed runtimes are known, that has a runtime. It returns "" for a service
+// with fewer than two frameworks or none that qualifies.
+func chooseTargetFramework(s dotnet.Service, installed []int, runtimesKnown bool) string {
+	if len(s.Frameworks) < 2 {
+		return ""
+	}
+	has := make(map[int]bool, len(installed))
+	for _, m := range installed {
+		has[m] = true
+	}
+	best, bestMajor := "", -1
+	for _, f := range s.Frameworks {
+		m := modernFramework.FindStringSubmatch(f)
+		if m == nil {
+			continue
+		}
+		major, err := strconv.Atoi(m[1])
+		if err != nil || major < dotNetMinRuntimeMajor || (runtimesKnown && !has[major]) {
+			continue
+		}
+		if major > bestMajor {
+			best, bestMajor = f, major
+		}
+	}
+	return best
 }
 
 // distinctMajors returns the major versions in ascending order without duplicates.

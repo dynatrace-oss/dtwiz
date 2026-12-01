@@ -12,8 +12,8 @@ What already exists and is reused:
 
 Observed behavior of the other runtimes:
 
-| | Stops | Launches | Environment |
-|---|---|---|---|
+| Runtime | Stops | Launches | Environment |
+| --- | --- | --- | --- |
 | Python | all matched PIDs | every entrypoint | `os.Environ()` plus `OTEL_*` |
 | Go | only the replaced processes | every service in the plan | `os.Environ()` without credentials plus `OTEL_*` |
 
@@ -83,7 +83,7 @@ The step 2 prerequisite check used to accept a newer installed major, but `dotne
 
 ### D10. Minimum runtime version of the instrumentation
 
-Found in the first real launch: on .NET 8 the services started, but the instrumentation never attached (the native profiler logs `Failed to attach profiler: Not supported .NET version (lower than 10.0)` and the startup hook reports `8.0.34 is not supported`), so the user saw a successful launch and no telemetry. A running process proves nothing about the instrumentation, so the minimum has to be checked before launching. The prerequisite check therefore rejects a service whose target frameworks are all below .NET 10 (`targets .NET 8, the instrumentation needs .NET 10 or newer`) and, for multi-target services, requires only the frameworks that meet the minimum. The value is a constant (`dotNetMinRuntimeMajor`) because dtwiz installs the latest upstream release, whose minimum can change; the constant is revisited when it does: the source is the upstream release notes (https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases), and the owner is whoever releases dtwiz, as a step of the release. *Alternatives:* read the minimum from the release (rejected: it is not published in machine-readable form); detect a failed attach after launch by reading the instrumentation's native log (not chosen now; it would find any attach failure, but only after the services were stopped and restarted; see Open Questions).
+Found in the first real launch: on .NET 8 the services started, but the instrumentation never attached (the native profiler logs `Failed to attach profiler: Not supported .NET version (lower than 10.0)` and the startup hook reports `8.0.34 is not supported`), so the user saw a successful launch and no telemetry. A running process proves nothing about the instrumentation, so the minimum has to be checked before launching. The prerequisite check therefore rejects a service whose target frameworks are all below .NET 10 (`targets .NET 8, the instrumentation needs .NET 10 or newer`) and, for multi-target services, requires only the frameworks that meet the minimum. The value is a constant (`dotNetMinRuntimeMajor`) because dtwiz installs the latest upstream release, whose minimum can change; the constant is revisited when it does: the source is the upstream release notes (<https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases>), and the owner is whoever releases dtwiz, as a step of the release. *Alternatives:* read the minimum from the release (rejected: it is not published in machine-readable form); detect a failed attach after launch by reading the instrumentation's native log (not chosen now; it would find any attach failure, but only after the services were stopped and restarted; see Open Questions).
 
 ### D11. Seams for tests
 
@@ -92,7 +92,8 @@ As in the Go plan, replaceable package variables: stop (`stopProcesses`), build 
 ## Risks / Trade-offs
 
 - **Launch-all starts services the user did not run, and services that read `PORT` from their own environment collide** (the coffee-shop example: with no `PORT`, several services want the default port). → The preview lists every launch before confirmation; start-up failures are reported per service with the log pointer and do not stop the others. Not solved here: per-service environment configuration would be a separate feature.
-- **`dotnet <library>` ignores `launchSettings.json`** (ports, `ASPNETCORE_ENVIRONMENT`), so a service behaves differently than under `dotnet run`. → Stated once in the preview. A later change may apply the first launch profile.
+- **`dotnet <library>` ignores `launchSettings.json`** (`ASPNETCORE_ENVIRONMENT`, other variables), so a service behaves differently than under `dotnet run`. → Stated once in the preview. The one profile setting that is applied is the listen address: without it every service binds port 5000 and all but one crash (seen with eShop). The HTTP `applicationUrl` is used, a free port when it is taken or missing, and a `ASPNETCORE_URLS`-style variable set by the user wins. HTTPS addresses are skipped (developer certificate prompt). A later change may apply the rest of the profile.
+- **Aspire apps are not launched service by service.** The AppHost provides the endpoints, connection strings and dependencies (databases, brokers), so the individual services cannot work alone. → The plan ends in the manual-steps outcome and says to start the AppHost with the instrumentation environment. Launching the AppHost instrumented is left to a later change.
 - **Stopping before the build** leaves the user without a service if the build then fails. → The failure is reported with the service name and output; this is the order the plan spec already fixed, because on Windows the executable is locked until the process is gone.
 - **Parent-process lookup adds a field to the process listing** shared by .NET only (the .NET `Process` type). → The field is optional and the classifier ignores it; Go and Java listings are untouched.
 - **Services outlive dtwiz.** They are started like the other runtimes' services; stopping them later is step 5's concern (uninstall must stop or warn). → Tracked as a step-5 follow-up in the proposal.

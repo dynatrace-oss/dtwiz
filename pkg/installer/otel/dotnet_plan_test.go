@@ -146,8 +146,6 @@ func TestBuildDotnetInstrumentationPlan_MixedServices(t *testing.T) {
 		"Project: " + dir,
 		"Download opentelemetry-dotnet-instrumentation-linux-glibc-x64.zip to ",
 		"Verify sha256 against checksums.txt",
-		"CORECLR_ENABLE_PROFILING=1",
-		"OTEL_EXPORTER_OTLP_ENDPOINT=" + testCollectorEndpoint,
 		"Build (without instrumentation):",
 		"dotnet build " + filepath.Join("Api", "Api.csproj"),
 		launch,
@@ -159,6 +157,12 @@ func TestBuildDotnetInstrumentationPlan_MixedServices(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("preview missing %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "CORECLR_ENABLE_PROFILING") || strings.Contains(out, "Environment:") {
+		t.Errorf("the preview must not list the environment variables:\n%s", out)
+	}
+	if plan.EnvVars["CORECLR_ENABLE_PROFILING"] != "1" || plan.EnvVars["OTEL_EXPORTER_OTLP_ENDPOINT"] != testCollectorEndpoint {
+		t.Errorf("the plan environment lost its activation or endpoint variables: %v", plan.EnvVars)
 	}
 	if strings.Contains(out, "Legacy.csproj") || strings.Contains(out, "Legacy.dll") {
 		t.Errorf("an unsupported service must have no launch line:\n%s", out)
@@ -195,13 +199,13 @@ func TestBuildDotnetInstrumentationPlan_TwoServicesWithRunningProcesses(t *testi
 			t.Errorf("preview missing %q:\n%s", want, out)
 		}
 	}
-	if n := strings.Count(out, "CORECLR_ENABLE_PROFILING"); n != 1 {
-		t.Errorf("activation environment appears %d times, want once:\n%s", n, out)
+	if strings.Contains(out, "CORECLR_ENABLE_PROFILING") {
+		t.Errorf("the preview must not list the environment variables:\n%s", out)
 	}
 	if strings.Contains(out, "OTEL_SERVICE_NAME") {
 		t.Errorf("the service name belongs on the launch lines, not in the shared environment:\n%s", out)
 	}
-	steps := []string{"Download", "Verify sha256", "Stop running processes", "Build (without instrumentation)", "Environment:", "Launch:"}
+	steps := []string{"Download", "Verify sha256", "Stop running processes", "Build (without instrumentation)", "Launch:"}
 	last := -1
 	for _, step := range steps {
 		at := strings.Index(out, step)
@@ -747,7 +751,7 @@ func TestBuildDotnetInstrumentationPlan_InstrumentationLogsGoToAWritableDirector
 	if got := plan.EnvVars[dotnetAutoLogDirVar]; got != want {
 		t.Errorf("%s = %q, want %q", dotnetAutoLogDirVar, got, want)
 	}
-	if !strings.Contains(out, dotnetAutoLogDirVar+"="+want) {
+	if !strings.Contains(out, filepath.Join(home, ".opentelemetry", "dotnet-logs")) {
 		t.Errorf("preview should show the log directory:\n%s", out)
 	}
 }
@@ -786,5 +790,28 @@ func TestPrintPlanSteps_NoLaunchNotesWhenNothingIsInstrumented(t *testing.T) {
 		if strings.Contains(out, unwanted) {
 			t.Errorf("preview must not contain %q when no service is launched:\n%s", unwanted, out)
 		}
+	}
+}
+
+func TestBuildDotnetInstrumentationPlan_AspireAppIsManual(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	writeDotNetFile(t, dir, "Api/Api.csproj", dotNetWebNet10)
+	writeDotNetFile(t, dir, "AppHost/AppHost.csproj", `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Aspire.Hosting.AppHost"/></ItemGroup></Project>`)
+	stubDotNet(t, true, runtimes10, nil)
+	stubDotnetInstaller(t, &fakeDotnetInstaller{})
+
+	// Act
+	plan := buildDotnetInstrumentationPlan(dotnetProject(dir), testCollectorEndpoint)
+
+	// Assert
+	if !strings.Contains(plan.ManualReason, "Aspire app") || !strings.Contains(plan.ManualReason, "AppHost") {
+		t.Errorf("ManualReason = %q, want the Aspire explanation", plan.ManualReason)
+	}
+	if plan.anyInstrumented() {
+		t.Errorf("no service may be instrumented for an Aspire app: %+v", plan.Services)
+	}
+	if len(plan.Services) != 1 || !strings.Contains(plan.Services[0].Note, "AppHost") {
+		t.Errorf("services = %+v, want Api noted as started by the AppHost", plan.Services)
 	}
 }

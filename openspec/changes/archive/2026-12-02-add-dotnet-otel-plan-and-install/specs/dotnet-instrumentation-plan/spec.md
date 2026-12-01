@@ -210,6 +210,17 @@ When no service of the selected project can be instrumented, the system SHALL NO
 - **THEN** the user is told no runnable .NET service was found
 - **AND** the manual-steps outcome is shown
 
+### Requirement: Aspire apps mean manual steps
+
+When the selected project contains an Aspire AppHost, the system SHALL NOT instrument or launch its services individually and SHALL end in the manual-steps outcome, saying that the AppHost starts the services and that it has to be started with the instrumentation environment.
+
+#### Scenario: Project with an AppHost
+
+- **GIVEN** a project with an AppHost and two services
+- **WHEN** the plan is built
+- **THEN** no service is instrumented
+- **AND** the reason names the AppHost and says the services are started by it
+
 ### Requirement: Preview without side effects
 
 Showing the plan SHALL NOT download, extract, write, stop or start anything. The preview SHALL be compact, and no credential SHALL appear in it in clear text.

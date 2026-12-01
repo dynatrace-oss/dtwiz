@@ -86,11 +86,16 @@ func detectDotNetRuntimeProjects(roots []string) []detectedProject {
 // dotNetServices returns the services of a detected .NET project. When the
 // project came from --project (no markers recorded) the directory is inspected.
 func dotNetServices(proj ScannedProject) []dotnet.Service {
+	return dotNetDiscovery(proj).Services
+}
+
+// dotNetDiscovery returns the services and Aspire AppHosts of a detected project.
+func dotNetDiscovery(proj ScannedProject) dotnet.Discovery {
 	markers := proj.Markers
 	if len(markers) == 0 {
 		markers = dotNetMarkersIn(proj.Path)
 	}
-	return dotnet.DiscoverServices(filepath.Clean(proj.Path), markers)
+	return dotnet.DiscoverProjects(filepath.Clean(proj.Path), markers)
 }
 
 // dotNetProjectNote summarizes the target frameworks of a detected project for

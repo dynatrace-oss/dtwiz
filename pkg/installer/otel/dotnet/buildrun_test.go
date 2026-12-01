@@ -3,9 +3,11 @@ package dotnet_test
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
@@ -172,5 +174,97 @@ func TestBuild_FindsArtifactsOutput(t *testing.T) {
 	// Assert
 	if err != nil || got != lib {
 		t.Errorf("Build() = %q, %v, want %q", got, err, lib)
+	}
+}
+
+func multiTargetService(t *testing.T) dotnet.Service {
+	t.Helper()
+	s := buildService(t)
+	s.Frameworks = []string{"net8.0", "net10.0"}
+	s.TargetFramework = "net10.0"
+	return s
+}
+
+func TestBuild_MultiTargetBuildsAndAsksForTheTargetFramework(t *testing.T) {
+	// Arrange
+	s := multiTargetService(t)
+	lib := writeFile(t, t.TempDir(), "custom/Order.dll", "")
+	var buildArgs, msbuildArgs []string
+	run := func(_ context.Context, _ string, _ []string, args ...string) (string, error) {
+		if args[0] == "msbuild" {
+			msbuildArgs = args
+			return lib + "\n", nil
+		}
+		buildArgs = args
+		return "ok", nil
+	}
+
+	// Act
+	_, err := dotnet.Build(context.Background(), run, s, nil)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	if got := strings.Join(buildArgs, " "); !strings.Contains(got, "-f net10.0") {
+		t.Errorf("build args = %q, want -f net10.0", got)
+	}
+	if got := strings.Join(msbuildArgs, " "); !strings.Contains(got, "-p:TargetFramework=net10.0") {
+		t.Errorf("msbuild args = %q, want -p:TargetFramework=net10.0", got)
+	}
+}
+
+func TestBuild_MultiTargetIgnoresNewerLibraryOfOtherFramework(t *testing.T) {
+	// Arrange
+	s := multiTargetService(t)
+	want := writeFile(t, s.Dir, "bin/Debug/net10.0/Order.dll", "")
+	writeFile(t, s.Dir, "bin/Debug/net10.0/Order.runtimeconfig.json", "{}")
+	writeFile(t, s.Dir, "bin/Debug/net8.0/Order.dll", "")
+	writeFile(t, s.Dir, "bin/Debug/net8.0/Order.runtimeconfig.json", "{}")
+	okRun := func(_ context.Context, _ string, _ []string, args ...string) (string, error) {
+		if args[0] == "msbuild" {
+			return "", errors.New("msbuild unavailable")
+		}
+		return "ok", nil
+	}
+
+	// Act
+	got, err := dotnet.Build(context.Background(), okRun, s, nil)
+
+	// Assert
+	if err != nil || got != want {
+		t.Errorf("Build() = %q, %v, want %q", got, err, want)
+	}
+}
+
+func TestBuild_MultiTargetArtifactsOutputMatchesTargetFramework(t *testing.T) {
+	// Arrange
+	root := t.TempDir()
+	dir := filepath.Join(root, "src", "Order")
+	s := dotnet.Service{Name: "Order", AssemblyName: "Order", Dir: dir,
+		ProjectFile: filepath.Join(dir, "Order.csproj"),
+		Frameworks:  []string{"net8.0", "net10.0"}, TargetFramework: "net10.0"}
+	writeFile(t, root, "artifacts/bin/Order/debug_net8.0/Order.dll", "")
+	writeFile(t, root, "artifacts/bin/Order/debug_net8.0/Order.runtimeconfig.json", "{}")
+	want := writeFile(t, root, "artifacts/bin/Order/debug_net10.0/Order.dll", "")
+	writeFile(t, root, "artifacts/bin/Order/debug_net10.0/Order.runtimeconfig.json", "{}")
+	// The net8 build is the newer one.
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(root, "artifacts/bin/Order/debug_net8.0/Order.dll"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	run := func(_ context.Context, _ string, _ []string, args ...string) (string, error) {
+		if args[0] == "msbuild" {
+			return "", errors.New("msbuild unavailable")
+		}
+		return "ok", nil
+	}
+
+	// Act
+	got, err := dotnet.Build(context.Background(), run, s, nil)
+
+	// Assert
+	if err != nil || got != want {
+		t.Errorf("Build() = %q, %v, want %q", got, err, want)
 	}
 }
