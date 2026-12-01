@@ -44,14 +44,14 @@ pkg/installer/otel             domain (project_inventory.go, runtime_id.go)
   DetectProjects(ProjectQuery) (ProjectInventory, error)
         |
         v  ProjectInventory (no json tags, no colors, absolute paths)
-pkg/installer/otel/projectreport   presentation
+pkg/installer/otel/analyzeprojects   presentation
   RenderText(io.Writer, ProjectInventory) error
   RenderJSON(io.Writer, ProjectInventory) error
 ```
 
 The domain stays in `pkg/installer/otel` because every detector it needs is unexported there. Exporting a small, intention-revealing API is far smaller than relocating the detectors. *Alternative:* a new `pkg/projects` that owns detection; rejected for this change (large move, mixed with logic changes).
 
-The presentation package is separate because rendering is a different concern from detection and is consumed by `cmd` only. It is a public subpackage of `otel`, next to the inventory it renders, and exports only `RenderText` and `RenderJSON`; the JSON types, status names and quoting stay unexported. *Alternatives:* put renderers in `pkg/display` (rejected: `display` holds generic, method-agnostic helpers); a top-level `pkg/projectreport` (rejected: separates the renderer from the only code it renders); `otel/internal/projectreport` behind a wrapper in `otel` (rejected: `cmd` cannot import an `internal` package, and a wrapper in `otel` would create an import cycle unless the inventory types moved to a third package); or in `pkg/installer/otel` itself (rejected: mixes presentation into the domain package).
+The presentation package is separate because rendering is a different concern from detection and is consumed by `cmd` only. It is a public subpackage of `otel`, next to the inventory it renders, and exports only `RenderText` and `RenderJSON`; the JSON types, status names and quoting stay unexported. It is named after the command whose output it renders (`analyzeprojects.RenderJSON` at the call site), rather than a generic name such as `projectreport`. *Alternatives:* put renderers in `pkg/display` (rejected: `display` holds generic, method-agnostic helpers); a top-level `pkg/analyzeprojects` (rejected: separates the renderer from the only code it renders); `otel/internal/analyzeprojects` behind a wrapper in `otel` (rejected: `cmd` cannot import an `internal` package, and a wrapper in `otel` would create an import cycle unless the inventory types moved to a third package); or in `pkg/installer/otel` itself (rejected: mixes presentation into the domain package).
 
 ### D2: Domain types
 
