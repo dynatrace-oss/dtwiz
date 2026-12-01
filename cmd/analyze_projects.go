@@ -7,7 +7,7 @@ import (
 
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/projectreport"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/analyzeprojects"
 )
 
 var (
@@ -48,9 +48,9 @@ func runAnalyzeProjects(w io.Writer) error {
 		return err
 	}
 	if analyzeJSON {
-		return projectreport.RenderJSON(w, inventory)
+		return analyzeprojects.RenderJSON(w, inventory)
 	}
-	return projectreport.RenderText(w, inventory)
+	return analyzeprojects.RenderText(w, inventory)
 }
 
 // runtimeFlagUsage lists the currently valid runtime identifiers, so the help

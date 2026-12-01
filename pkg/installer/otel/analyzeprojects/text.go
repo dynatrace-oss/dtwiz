@@ -1,5 +1,6 @@
-// Package projectreport renders a project inventory for humans or machines.
-package projectreport
+// Package analyzeprojects renders the output of `dtwiz analyze projects`: the
+// project inventory as a human-readable table or as a JSON document.
+package analyzeprojects
 
 import (
 	"bytes"
