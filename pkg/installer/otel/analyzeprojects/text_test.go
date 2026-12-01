@@ -1,4 +1,4 @@
-package projectreport_test
+package analyzeprojects
 
 import (
 	"bytes"
@@ -9,7 +9,6 @@ import (
 	"github.com/fatih/color"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/projectreport"
 )
 
 const divider = "  ──────────────────────────────────────────────────\n"
@@ -29,7 +28,7 @@ func fakeHome(t *testing.T) string {
 func renderText(t *testing.T, inv otel.ProjectInventory) string {
 	t.Helper()
 	var buf bytes.Buffer
-	if err := projectreport.RenderText(&buf, inv); err != nil {
+	if err := RenderText(&buf, inv); err != nil {
 		t.Fatalf("RenderText() error = %v", err)
 	}
 	return buf.String()
