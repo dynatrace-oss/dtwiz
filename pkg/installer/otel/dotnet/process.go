@@ -9,7 +9,9 @@ import (
 // Process is a listed OS process. WorkingDirectory may be empty when it could
 // not be determined (always on Windows).
 type Process struct {
-	PID              int
+	PID int
+	// ParentPID is the parent process ID, or 0 when unknown.
+	ParentPID        int
 	Command          string
 	WorkingDirectory string
 }

@@ -23,6 +23,9 @@ import (
 // list hides .NET while the flag is on, because it is offered as a project.
 const dotNetManualSlug = "dotnet"
 
+// dotnetAutoLogDirVar names the directory the instrumentation writes its logs to.
+const dotnetAutoLogDirVar = "OTEL_DOTNET_AUTO_LOG_DIRECTORY"
+
 // dotNetWalkthrough is the Dynatrace walkthrough for instrumenting a .NET application.
 const dotNetWalkthrough = "https://dt-url.net/otel-dotnet"
 
@@ -78,6 +81,9 @@ type DotnetServicePlan struct {
 	// LaunchCommand is the command that starts the service, run from the
 	// project directory with the plan's environment.
 	LaunchCommand string
+	// BuildFailed is set when the build of the service failed; such a service
+	// is not launched.
+	BuildFailed bool
 }
 
 // DotnetInstrumentationPlan prepares the machine for instrumenting a .NET
@@ -98,6 +104,12 @@ type DotnetInstrumentationPlan struct {
 	EnvVars map[string]string
 	// InstalledVersion is the version found in Dir when the plan was built, or "".
 	InstalledVersion string
+	// CollectorEndpoint is the local collector the services send to.
+	CollectorEndpoint string
+	// ManualEnvVars is the exporter environment printed in the manual steps:
+	// the local collector as OTLP endpoint, without activation variables, a
+	// service name or any token.
+	ManualEnvVars map[string]string
 
 	installer dotnetInstaller
 }
@@ -108,7 +120,8 @@ func (p *DotnetInstrumentationPlan) Runtime() string { return dotNetRuntimeName 
 // buildDotnetInstrumentationPlan checks the prerequisites for the services of
 // the project and builds the plan. It uses no network and changes nothing.
 func buildDotnetInstrumentationPlan(proj detectedProject, collectorEndpoint string) *DotnetInstrumentationPlan {
-	plan := &DotnetInstrumentationPlan{Project: proj.ScannedProject}
+	plan := &DotnetInstrumentationPlan{Project: proj.ScannedProject, CollectorEndpoint: collectorEndpoint}
+	plan.ManualEnvVars = dotnetManualEnv(collectorEndpoint)
 
 	services := dotNetServices(proj.ScannedProject)
 	if len(services) == 0 {
@@ -140,7 +153,7 @@ func buildDotnetInstrumentationPlan(proj detectedProject, collectorEndpoint stri
 		return plan
 	}
 	if !plan.anyInstrumented() {
-		plan.ManualReason = "none of the services can be instrumented automatically"
+		plan.ManualReason = dotnetGenericManualReason
 		return plan
 	}
 
@@ -153,6 +166,13 @@ func buildDotnetInstrumentationPlan(proj detectedProject, collectorEndpoint stri
 		delete(plan.EnvVars, "OTEL_SERVICE_NAME")
 		for k, v := range dotnet.ActivationEnv(dir, archive) {
 			plan.EnvVars[k] = v
+		}
+		// The instrumentation logs to a system directory by default and aborts
+		// the application when that is not writable; keep the user's own choice.
+		if os.Getenv(dotnetAutoLogDirVar) == "" {
+			if logDir, err := dotnetLogDirFn(); err == nil {
+				plan.EnvVars[dotnetAutoLogDirVar] = dotnet.InstrumentationLogDir(logDir)
+			}
 		}
 	}
 	if v, ok := inst.Installed(); ok {
@@ -229,7 +249,12 @@ func (p *DotnetInstrumentationPlan) PrintPlanSteps() {
 		fmt.Printf("       %s  (%s)\n", s.LaunchCommand, detail)
 	}
 	p.printSkipped()
-	fmt.Println("     Stopping, building and launching are not performed yet; manual steps follow.")
+	if p.anySkipped() {
+		fmt.Println("     Services that are not instrumented automatically are not built or launched; manual steps are printed after the run.")
+	}
+	if len(p.Project.RunningProcessIDs) > 0 {
+		fmt.Println("     Services start with the current environment and without launch profiles (launchSettings.json); settings of the stopped processes are not carried over.")
+	}
 }
 
 // printBuilds lists the services that are built before they are launched. The
@@ -278,16 +303,21 @@ func dotnetLaunchCommand(projectDir, library string, s dotnet.Service) string {
 	return "dotnet " + relativeTo(projectDir, library)
 }
 
-// Execute installs (or reuses) the instrumentation and ends in the manual-steps
-// outcome. A manual plan is not an error. It stops and starts no process.
+// dotnetSummaryFn is replaced in tests.
+var dotnetSummaryFn = PrintProcessSummary
+
+// Execute installs (or reuses) the instrumentation, stops the project's running
+// processes, builds the services that need it and launches every instrumented
+// service with the instrumentation active. A manual plan is not an error.
 func (p *DotnetInstrumentationPlan) Execute() error {
 	if p.ManualReason != "" {
-		fmt.Printf("  Not instrumented automatically: %s.\n", p.ManualReason)
-		printDotNetWalkthrough()
+		p.printManualSteps(true)
 		return nil
 	}
 
-	// Ctrl+C cancels the download; the installer removes its staging directory.
+	// Ctrl+C cancels the download and the builds; the installer removes its
+	// staging directory. The handler is released before launching, which does
+	// not look at ctx, so that Ctrl+C is not swallowed there.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -305,13 +335,118 @@ func (p *DotnetInstrumentationPlan) Execute() error {
 	} else {
 		display.PrintStatusLine("ok", fmt.Sprintf("OpenTelemetry .NET instrumentation %s installed (%s)", res.Version, res.Dir), display.ColorOK)
 	}
-	fmt.Println("  Automatic launch of .NET services is not available yet; manual steps follow.")
-	printDotNetWalkthrough()
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("interrupted: %w", err)
+	}
+	stopped := len(p.Project.RunningProcessIDs) > 0
+	stopDotNetProcesses(p.Project.RunningProcessIDs)
+	buildErr := p.buildServices(ctx)
+	interrupted := ctx.Err()
+	stop()
+
+	if buildErr != nil || interrupted != nil {
+		if stopped {
+			fmt.Println("  The processes stopped before the build stay stopped.")
+		}
+		if buildErr == nil {
+			buildErr = interrupted
+		}
+		return fmt.Errorf("interrupted: %w", buildErr)
+	}
+	return p.launchAndReport()
+}
+
+// launchAndReport launches the services, prints the start-up result and the
+// manual steps for services that are not instrumented automatically.
+func (p *DotnetInstrumentationPlan) launchAndReport() error {
+	procs, failedToStart := p.launchServices()
+	started, _ := dotnetSummaryFn(procs, processSettleDelay)
+
+	if p.anySkipped() {
+		p.printManualSteps(false)
+	}
+
+	if len(started) == 0 {
+		fmt.Println()
+		fmt.Println("  No services are running — check the logs above for errors.")
+		return fmt.Errorf("no services started — all processes failed to start: %w",
+			&installer.InstallFailedError{Step: "dotnet-launch"})
+	}
+	if len(failedToStart) > 0 {
+		logger.Debug("dotnet services failed to start", "services", failedToStart)
+	}
+	fmt.Println()
+	fmt.Println("  Waiting for traffic — send requests to your services to generate traces and metrics.")
 	return nil
 }
 
-// printDotNetWalkthrough shows "Instrument your .NET app" as a link to the
-// walkthrough; terminals without link support get the address below the text.
-func printDotNetWalkthrough() {
-	fmt.Printf("  %s\n", termLink("Instrument your .NET app", dotNetWalkthrough))
+// dotnetGenericManualReason is the reason of a plan in which every service was
+// skipped; the services then give the reasons.
+const dotnetGenericManualReason = "none of the services can be instrumented automatically"
+
+// dotnetManualEnv is the exporter environment of an application that is
+// instrumented by hand and sends to the local collector: the OTLP/HTTP
+// endpoint and protocol, and delta metrics temporality, which the Dynatrace
+// .NET walkthrough names. The OTEL_*_EXPORTER variables are left out: only the
+// automatic instrumentation reads them, the SDK selects exporters in code. No
+// token (the collector holds it) and no service name (the application sets it).
+func dotnetManualEnv(collectorEndpoint string) map[string]string {
+	return map[string]string{
+		"OTEL_EXPORTER_OTLP_ENDPOINT":                       collectorEndpoint,
+		"OTEL_EXPORTER_OTLP_PROTOCOL":                       "http/protobuf",
+		"OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": "delta",
+	}
+}
+
+func (p *DotnetInstrumentationPlan) anySkipped() bool {
+	for _, s := range p.Services {
+		if !s.Instrumented {
+			return true
+		}
+	}
+	return false
+}
+
+// printManualSteps prints why something is not instrumented automatically, the
+// walkthrough link and the environment that points an application at the local
+// collector. whole is true when nothing of the project is instrumented
+// automatically. The environment carries no Dynatrace token.
+func (p *DotnetInstrumentationPlan) printManualSteps(whole bool) {
+	fmt.Println()
+	switch {
+	case !whole:
+		fmt.Println("  These services can't be instrumented automatically:")
+		p.printSkippedReasons()
+	case p.ManualReason == dotnetGenericManualReason:
+		fmt.Printf("  Project %s can't be instrumented automatically:\n", p.Project.Path)
+		p.printSkippedReasons()
+	default:
+		fmt.Printf("  Project %s can't be instrumented automatically: %s.\n", p.Project.Path, p.ManualReason)
+	}
+	fmt.Println()
+	fmt.Printf("  For manual instrumentation follow: %s\n", termLink("Instrument your .NET app", dotNetWalkthrough))
+	if len(p.ManualEnvVars) == 0 {
+		return
+	}
+	fmt.Println()
+	fmt.Printf("  To send telemetry through the local collector (%s), set these environment variables for your application:\n\n", p.CollectorEndpoint)
+	for _, line := range environment.FormatEnvExportLines(p.ManualEnvVars) {
+		fmt.Printf("    %s\n", line)
+	}
+}
+
+// printSkippedReasons lists the services that are not instrumented with their reasons.
+func (p *DotnetInstrumentationPlan) printSkippedReasons() {
+	width := 0
+	for _, s := range p.Services {
+		if !s.Instrumented && len(s.Name) > width {
+			width = len(s.Name)
+		}
+	}
+	for _, s := range p.Services {
+		if !s.Instrumented {
+			fmt.Printf("    %-*s  %s\n", width, s.Name, s.Note)
+		}
+	}
 }

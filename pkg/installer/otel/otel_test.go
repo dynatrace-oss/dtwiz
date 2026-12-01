@@ -1715,10 +1715,11 @@ func setupDotNetInstall(t *testing.T, projectFile, content string) (string, *boo
 
 func TestInstallOtelCollectorWithProject_DotNet_DryRunShowsPlanAndChangesNothing(t *testing.T) {
 	// Arrange
-	projectDir, collectorRan := setupDotNetInstall(t, "Api.csproj", dotNetWebNet8)
-	stubDotNet(t, true, runtimes8, nil)
+	projectDir, collectorRan := setupDotNetInstall(t, "Api.csproj", dotNetWebNet10)
+	stubDotNet(t, true, runtimes10, nil)
 	fake := &fakeDotnetInstaller{}
 	stubDotnetInstaller(t, fake)
+	ex := stubDotnetExecution(t)
 
 	// Act
 	var err error
@@ -1730,7 +1731,7 @@ func TestInstallOtelCollectorWithProject_DotNet_DryRunShowsPlanAndChangesNothing
 	if err != nil {
 		t.Fatalf("dry run error = %v", err)
 	}
-	for _, want := range []string{".NET auto-instrumentation", "dotnet " + filepath.Join("bin", "Debug", "net8.0", "Api.dll") + "  (service: Api)", "no changes made"} {
+	for _, want := range []string{".NET auto-instrumentation", "dotnet " + filepath.Join("bin", "Debug", "net10.0", "Api.dll") + "  (service: Api)", "no changes made"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
@@ -1738,14 +1739,18 @@ func TestInstallOtelCollectorWithProject_DotNet_DryRunShowsPlanAndChangesNothing
 	if fake.installs != 0 || *collectorRan {
 		t.Errorf("dry run must not install: installs=%d collectorRan=%v", fake.installs, *collectorRan)
 	}
+	if len(ex.trace) != 0 {
+		t.Errorf("dry run must not stop, build or launch anything: %v", ex.trace)
+	}
 }
 
-func TestInstallOtelCollectorWithProject_DotNet_ConfirmedInstallsThenManualSteps(t *testing.T) {
+func TestInstallOtelCollectorWithProject_DotNet_ConfirmedInstallsThenLaunches(t *testing.T) {
 	// Arrange
-	projectDir, collectorRan := setupDotNetInstall(t, "Api.csproj", dotNetWebNet8)
-	stubDotNet(t, true, runtimes8, nil)
+	projectDir, collectorRan := setupDotNetInstall(t, "Api.csproj", dotNetWebNet10)
+	stubDotNet(t, true, runtimes10, nil)
 	fake := &fakeDotnetInstaller{result: dotnet.Result{Dir: "/d", Version: "1.20.0"}}
 	stubDotnetInstaller(t, fake)
+	ex := stubDotnetExecution(t)
 
 	// Act
 	var slug string
@@ -1761,20 +1766,24 @@ func TestInstallOtelCollectorWithProject_DotNet_ConfirmedInstallsThenManualSteps
 	if !*collectorRan || fake.installs != 1 {
 		t.Errorf("collectorRan=%v installs=%d, want true and 1", *collectorRan, fake.installs)
 	}
+	if got := strings.Join(ex.trace, " "); !strings.Contains(got, "launch:Api") {
+		t.Errorf("the service was not launched: %q", got)
+	}
 	if slug != "" {
 		t.Errorf("manual slug = %q, want none: the ingest-watch footer must not repeat the walkthrough", slug)
 	}
-	if n := strings.Count(out, "dt-url.net/otel-dotnet"); n != 1 {
-		t.Errorf("walkthrough link shown %d times, want once:\n%s", n, out)
+	if strings.Contains(out, "dt-url.net/otel-dotnet") {
+		t.Errorf("no walkthrough expected when every service was launched:\n%s", out)
 	}
 }
 
 func TestInstallOtelCollectorWithProject_DotNet_DeclinedInstallsNothing(t *testing.T) {
 	// Arrange
-	projectDir, collectorRan := setupDotNetInstall(t, "Api.csproj", dotNetWebNet8)
-	stubDotNet(t, true, runtimes8, nil)
+	projectDir, collectorRan := setupDotNetInstall(t, "Api.csproj", dotNetWebNet10)
+	stubDotNet(t, true, runtimes10, nil)
 	fake := &fakeDotnetInstaller{}
 	stubDotnetInstaller(t, fake)
+	ex := stubDotnetExecution(t)
 	installer.AutoConfirm = false
 	withStdin(t, "n\n")
 
@@ -1791,12 +1800,15 @@ func TestInstallOtelCollectorWithProject_DotNet_DeclinedInstallsNothing(t *testi
 	if fake.installs != 0 || *collectorRan {
 		t.Errorf("declined run must not install: installs=%d collectorRan=%v", fake.installs, *collectorRan)
 	}
+	if len(ex.trace) != 0 {
+		t.Errorf("declined run must not stop, build or launch anything: %v", ex.trace)
+	}
 }
 
 func TestInstallOtelCollectorWithProject_DotNet_NothingInstrumentableGoesToManualSteps(t *testing.T) {
 	// Arrange
 	projectDir, collectorRan := setupDotNetInstall(t, "Legacy.csproj", dotNetExe48)
-	stubDotNet(t, true, runtimes8, nil)
+	stubDotNet(t, true, runtimes10, nil)
 	fake := &fakeDotnetInstaller{}
 	stubDotnetInstaller(t, fake)
 
@@ -1824,7 +1836,7 @@ func TestInstallOtelCollectorWithProject_DotNet_NothingInstrumentableGoesToManua
 
 func TestInstallOtelCollectorWithProject_DotNet_FlagOffIsNotInferred(t *testing.T) {
 	// Arrange
-	projectDir, _ := setupDotNetInstall(t, "Api.csproj", dotNetWebNet8)
+	projectDir, _ := setupDotNetInstall(t, "Api.csproj", dotNetWebNet10)
 	featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, false)
 	fake := &fakeDotnetInstaller{}
 	stubDotnetInstaller(t, fake)

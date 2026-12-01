@@ -7,6 +7,9 @@ import (
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
+const runtimes10 = "Microsoft.AspNetCore.App 10.0.1 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]\n" +
+	"Microsoft.NETCore.App 10.0.1 [/usr/share/dotnet/shared/Microsoft.NETCore.App]\n"
+
 const runtimes8 = "Microsoft.AspNetCore.App 8.0.4 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]\n" +
 	"Microsoft.NETCore.App 8.0.4 [/usr/share/dotnet/shared/Microsoft.NETCore.App]\n"
 
@@ -36,26 +39,36 @@ func TestCheckDotNetPrerequisites(t *testing.T) {
 		wantNote    string
 	}{
 		{name: "dotnet missing", found: false,
-			service: dotnet.Service{Name: "Api", Frameworks: []string{"net8.0"}}, wantMissing: true, wantNote: ".NET is not installed"},
-		{name: "runtime present", found: true, listOut: runtimes8,
-			service: dotnet.Service{Name: "Api", Frameworks: []string{"net8.0"}}, wantInstr: true},
-		{name: "newer runtime accepted", found: true, listOut: runtimes8,
-			service: dotnet.Service{Name: "Api", Frameworks: []string{"net6.0"}}, wantInstr: true},
-		{name: "runtime missing", found: true, listOut: runtimes8,
-			service: dotnet.Service{Name: "Api", Frameworks: []string{"net9.0"}}, wantNote: "requires .NET 9 runtime, not installed"},
-		{name: "multi-target passes on any satisfied framework", found: true, listOut: runtimes8,
-			service: dotnet.Service{Name: "Api", Frameworks: []string{"net10.0", "net8.0"}}, wantInstr: true},
-		{name: "multi-target all missing", found: true, listOut: runtimes8,
-			service: dotnet.Service{Name: "Api", Frameworks: []string{"net9.0", "net10.0"}}, wantNote: "requires .NET 9 or 10 runtime, not installed"},
-		{name: "netcoreapp moniker", found: true, listOut: runtimes8,
-			service: dotnet.Service{Name: "Api", Frameworks: []string{"netcoreapp3.1"}}, wantInstr: true},
-		{name: "unknown framework is not blocked", found: true, listOut: runtimes8,
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net10.0"}}, wantMissing: true, wantNote: ".NET is not installed"},
+		{name: "runtime present", found: true, listOut: runtimes10,
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net10.0"}}, wantInstr: true},
+		{name: "below the instrumentation's minimum even with the runtime installed", found: true, listOut: runtimes8,
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net8.0"}}, wantNote: "targets .NET 8, the instrumentation needs .NET 10 or newer"},
+		{name: "netcoreapp moniker below the minimum", found: true, listOut: "Microsoft.NETCore.App 3.1.32 [/x]\n",
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"netcoreapp3.1"}}, wantNote: "targets .NET 3, the instrumentation needs .NET 10 or newer"},
+		{name: "newer runtime does not run an older application", found: true,
+			listOut: "Microsoft.NETCore.App 11.0.0 [/x]\n",
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net10.0"}}, wantNote: "requires .NET 10 runtime, not installed (found .NET 11)"},
+		{name: "runtime missing", found: true, listOut: runtimes10,
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net11.0"}}, wantNote: "requires .NET 11 runtime, not installed (found .NET 10)"},
+		{name: "found list is distinct and sorted", found: true,
+			listOut: "Microsoft.NETCore.App 11.0.1 [/x]\nMicrosoft.NETCore.App 10.0.4 [/x]\nMicrosoft.NETCore.App 10.0.5 [/x]\n",
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net12.0"}}, wantNote: "requires .NET 12 runtime, not installed (found .NET 10 or 11)"},
+		{name: "multi-target passes on any satisfied framework", found: true, listOut: runtimes10,
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net11.0", "net10.0"}}, wantInstr: true},
+		{name: "multi-target ignores a framework below the minimum", found: true, listOut: runtimes10,
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net8.0", "net10.0"}}, wantInstr: true},
+		{name: "multi-target with only the unsupported runtime installed", found: true, listOut: runtimes8,
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net8.0", "net10.0"}}, wantNote: "requires .NET 10 runtime, not installed (found .NET 8)"},
+		{name: "multi-target all missing", found: true, listOut: runtimes10,
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net11.0", "net12.0"}}, wantNote: "requires .NET 11 or 12 runtime, not installed (found .NET 10)"},
+		{name: "unknown framework is not blocked", found: true, listOut: runtimes10,
 			service: dotnet.Service{Name: "Api"}, wantInstr: true, wantNote: "framework not found in the project or Directory.Build.props, runtime not checked"},
 		{name: "unparseable output is not blocked", found: true, listOut: "something unexpected\n",
-			service: dotnet.Service{Name: "Api", Frameworks: []string{"net8.0"}}, wantInstr: true,
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net10.0"}}, wantInstr: true,
 			wantNote: "installed runtimes could not be determined, runtime not checked"},
 		{name: "listing fails is not blocked", found: true, listErr: errors.New("exit 1"),
-			service: dotnet.Service{Name: "Api", Frameworks: []string{"net8.0"}}, wantInstr: true,
+			service: dotnet.Service{Name: "Api", Frameworks: []string{"net10.0"}}, wantInstr: true,
 			wantNote: "installed runtimes could not be determined, runtime not checked"},
 		{name: ".NET Framework reason wins", found: true, listOut: runtimes8,
 			service:  dotnet.Service{Name: "Legacy", Frameworks: []string{"net48"}, DotNetFramework: true},

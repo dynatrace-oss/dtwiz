@@ -1,14 +1,23 @@
 package otel
 
 import (
+	"fmt"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
+
+// dotNetMinRuntimeMajor is the lowest modern .NET major the upstream
+// instrumentation attaches to (its native profiler logs "Not supported .NET
+// version (lower than 10.0)" and the startup hook refuses to load on older
+// runtimes, in release 1.20.0). The services still start, uninstrumented, so
+// the check has to happen before launching. Revisit when upstream changes it.
+const dotNetMinRuntimeMajor = 10
 
 // dotNetDownloadURL is where users get .NET when it is missing.
 const dotNetDownloadURL = "https://dotnet.microsoft.com/download"
@@ -46,8 +55,10 @@ type dotNetPrerequisites struct {
 }
 
 // checkDotNetPrerequisites checks that `dotnet` is available and that, for each
-// service the instrumentation supports, a runtime of its target framework's
-// major version (or newer) is installed. Services that cannot be instrumented
+// service the instrumentation supports, a runtime of exactly its target
+// framework's major version is installed: a newer major does not run an older
+// application unless the runtime rolls forward, which is not the default and
+// which dtwiz does not change. Services that cannot be instrumented
 // regardless of the machine are reported with their reason; services whose
 // framework or installed runtimes cannot be determined are not blocked.
 func checkDotNetPrerequisites(services []dotnet.Service) dotNetPrerequisites {
@@ -92,17 +103,46 @@ func checkRuntimeFor(s dotnet.Service, installed []int, runtimesKnown bool) (ok 
 	if len(required) == 0 {
 		return true, "framework not found in the project or Directory.Build.props, runtime not checked"
 	}
+	var supported []int
+	for _, major := range required {
+		if major >= dotNetMinRuntimeMajor {
+			supported = append(supported, major)
+		}
+	}
+	if len(supported) == 0 {
+		return false, fmt.Sprintf("targets %s, the instrumentation needs .NET %d or newer",
+			describeMajors(required), dotNetMinRuntimeMajor)
+	}
+	required = supported
 	if !runtimesKnown {
 		return true, "installed runtimes could not be determined, runtime not checked"
 	}
 	for _, need := range required {
 		for _, have := range installed {
-			if have >= need {
+			if have == need {
 				return true, ""
 			}
 		}
 	}
-	return false, "requires " + describeMajors(required) + " runtime, not installed"
+	note = "requires " + describeMajors(required) + " runtime, not installed"
+	if found := distinctMajors(installed); len(found) > 0 {
+		note += " (found " + describeMajors(found) + ")"
+	}
+	return false, note
+}
+
+// distinctMajors returns the major versions in ascending order without duplicates.
+func distinctMajors(majors []int) []int {
+	seen := make(map[int]bool, len(majors))
+	var out []int
+	for _, m := range majors {
+		if !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+		}
+	}
+	sort.Ints(out)
+	return out
 }
 
 // describeMajors renders ".NET 8" or ".NET 6 or 8" for the required majors.
