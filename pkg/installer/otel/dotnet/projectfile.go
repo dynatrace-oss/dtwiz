@@ -14,12 +14,18 @@ import (
 // for values it does not declare, from the Directory.Build.props that applies
 // to it. Conditions and property references are not resolved.
 type ProjectFile struct {
-	Path          string
-	Name          string   // file name without extension
-	AssemblyName  string   // empty when not declared
-	Frameworks    []string // empty when not declared (unknown)
-	IsService     bool     // executable, web or worker project that is not a test project
-	IsTest        bool
+	Path         string
+	Name         string   // file name without extension
+	AssemblyName string   // empty when not declared
+	Frameworks   []string // empty when not declared (unknown)
+	IsService    bool     // executable, web or worker project that is not a test project
+	IsTest       bool
+	// IsClientApp is true for mobile and desktop UI apps (MAUI, Android, iOS):
+	// they are executables but cannot run as a service on this machine.
+	IsClientApp bool
+	// IsAppHost is true for an Aspire AppHost: it orchestrates the other
+	// services (and needs a container runtime), so it is not launched itself.
+	IsAppHost     bool
 	LegacyFormat  bool // non-SDK style project file
 	SelfContained bool // self-contained or native-AOT publishing
 	// DotNetFramework is true when every target framework is .NET Framework.
@@ -76,7 +82,7 @@ func ParseProjectFile(path string) (ProjectFile, error) {
 	for _, i := range doc.Imports {
 		sdks = append(sdks, i.Sdk)
 	}
-	hasSdk, isWeb, isWorker, isTestSdk := false, false, false, false
+	hasSdk, isWeb, isWorker, isTestSdk, isAppHostSdk := false, false, false, false, false
 	for _, s := range sdks {
 		lower := strings.ToLower(s)
 		if lower == "" {
@@ -85,6 +91,7 @@ func ParseProjectFile(path string) (ProjectFile, error) {
 		hasSdk = true
 		isWeb = isWeb || strings.Contains(lower, "microsoft.net.sdk.web") && !strings.Contains(lower, "blazorwebassembly")
 		isWorker = isWorker || strings.Contains(lower, "microsoft.net.sdk.worker")
+		isAppHostSdk = isAppHostSdk || strings.HasPrefix(lower, "aspire.apphost.sdk")
 		isTestSdk = isTestSdk || strings.HasPrefix(lower, "mstest.sdk")
 	}
 
@@ -119,11 +126,21 @@ func ParseProjectFile(path string) (ProjectFile, error) {
 	pf.IsTest = isTestSdk || isTrue(props["istestproject"])
 	for _, ig := range doc.ItemGroups {
 		for _, ref := range ig.PackageReferences {
-			if strings.EqualFold(ref.Include, "Microsoft.NET.Test.Sdk") {
+			if isTestPackage(ref.Include) {
 				pf.IsTest = true
+			}
+			if strings.EqualFold(ref.Include, "Aspire.Hosting.AppHost") {
+				pf.IsAppHost = true
+			}
+			if strings.HasPrefix(strings.ToLower(ref.Include), "microsoft.maui.") {
+				pf.IsClientApp = true
 			}
 		}
 	}
+
+	pf.IsAppHost = pf.IsAppHost || isAppHostSdk || isTrue(props["isaspirehost"])
+	pf.IsTest = pf.IsTest || hasTestSuffix(pf.Name)
+	pf.IsClientApp = pf.IsClientApp || isTrue(props["usemaui"]) || hasClientFramework(pf.Frameworks)
 
 	outputType := strings.ToLower(props["outputtype"])
 	switch outputType {
@@ -134,10 +151,48 @@ func ParseProjectFile(path string) (ProjectFile, error) {
 	default:
 		pf.IsService = isWeb || isWorker
 	}
-	if pf.IsTest {
+	if pf.IsTest || pf.IsClientApp || pf.IsAppHost {
 		pf.IsService = false
 	}
 	return pf, nil
+}
+
+// testPackagePrefixes name the packages only test projects reference. Newer
+// runners (xUnit v3, MSTest and TUnit on Microsoft.Testing.Platform) are
+// executables without Microsoft.NET.Test.Sdk.
+var testPackagePrefixes = []string{
+	"microsoft.net.test.sdk", "microsoft.testing.platform", "xunit", "mstest",
+	"nunit", "tunit",
+}
+
+func isTestPackage(name string) bool {
+	lower := strings.ToLower(name)
+	for _, prefix := range testPackagePrefixes {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasTestSuffix reports a project name that ends in Test or Tests
+// (Basket.FunctionalTests, Foo.UnitTests).
+func hasTestSuffix(name string) bool {
+	lower := strings.ToLower(name)
+	return strings.HasSuffix(lower, ".tests") || strings.HasSuffix(lower, ".test")
+}
+
+// hasClientFramework reports target frameworks of mobile platforms.
+func hasClientFramework(frameworks []string) bool {
+	for _, f := range frameworks {
+		lower := strings.ToLower(f)
+		for _, platform := range []string{"-android", "-ios", "-maccatalyst", "-tizen", "-tvos"} {
+			if strings.Contains(lower, platform) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func splitFrameworks(value string) []string {

@@ -3,6 +3,8 @@ package otel
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
@@ -89,4 +91,42 @@ func dotNetServices(proj ScannedProject) []dotnet.Service {
 		markers = dotNetMarkersIn(proj.Path)
 	}
 	return dotnet.DiscoverServices(filepath.Clean(proj.Path), markers)
+}
+
+// dotNetProjectNote summarizes the target frameworks of a detected project for
+// the project list, and says so when none of its services can be instrumented
+// automatically, whatever the machine has installed. It reads project files
+// only; the installed runtimes are checked later, in the plan.
+func dotNetProjectNote(proj ScannedProject) string {
+	services := dotNetServices(proj)
+	if len(services) == 0 {
+		return ""
+	}
+	var frameworks []string
+	seen := map[string]bool{}
+	instrumentable := false
+	for _, s := range services {
+		for _, f := range s.Frameworks {
+			if !seen[f] {
+				seen[f] = true
+				frameworks = append(frameworks, f)
+			}
+		}
+		if s.UnsupportedReason() != "" {
+			continue
+		}
+		majors := modernMajors(s)
+		// A service with an unreadable framework is not ruled out here.
+		if len(majors) == 0 || len(supportedMajors(majors)) > 0 {
+			instrumentable = true
+		}
+	}
+	note := "frameworks: unknown"
+	if len(frameworks) > 0 {
+		note = "frameworks: " + strings.Join(frameworks, ", ")
+	}
+	if !instrumentable {
+		note += "; not instrumented automatically, needs .NET " + strconv.Itoa(dotNetMinRuntimeMajor) + " or newer"
+	}
+	return note
 }

@@ -15,6 +15,16 @@ import (
 	"github.com/dynatrace-oss/dtwiz/test/helpers"
 )
 
+const testLogDir = "/test/home/.opentelemetry/dotnet-logs"
+
+// stubLogDir makes the log directory shown in the preview independent of the real home.
+func stubLogDir(t *testing.T) {
+	t.Helper()
+	old := dotnetLogDirFn
+	dotnetLogDirFn = func() (string, error) { return testLogDir, nil }
+	t.Cleanup(func() { dotnetLogDirFn = old })
+}
+
 const testCollectorEndpoint = "http://127.0.0.1:4318"
 
 const (
@@ -121,6 +131,7 @@ func TestBuildDotnetInstrumentationPlan_MixedServices(t *testing.T) {
 	writeDotNetFile(t, dir, "Legacy/Legacy.csproj", dotNetExe48)
 	stubDotNet(t, true, runtimes10, nil)
 	stubDotnetInstaller(t, &fakeDotnetInstaller{})
+	stubLogDir(t)
 
 	// Act
 	plan := buildDotnetInstrumentationPlan(dotnetProject(dir), testCollectorEndpoint)
@@ -140,6 +151,8 @@ func TestBuildDotnetInstrumentationPlan_MixedServices(t *testing.T) {
 		"Build (without instrumentation):",
 		"dotnet build " + filepath.Join("Api", "Api.csproj"),
 		launch,
+		"Every service listed above is launched, whether or not it is running now.",
+		"Output of the services and of the instrumentation goes to " + testLogDir,
 		"Skipped: Legacy (.NET Framework, not supported yet)",
 		"Services that are not instrumented automatically are not built or launched; manual steps are printed after the run.",
 	} {
@@ -174,7 +187,7 @@ func TestBuildDotnetInstrumentationPlan_TwoServicesWithRunningProcesses(t *testi
 
 	// Assert
 	for _, want := range []string{
-		"Stop running processes (PIDs: 4121, 4188)",
+		"Stop running processes (PIDs: 4121, 4188) and their dotnet run/watch parents",
 		"(service: Frontend)",
 		"(service: Order)",
 	} {
@@ -453,7 +466,11 @@ func stubDotnetExecution(t *testing.T) *dotnetExecution {
 	dotnetStopProcessesFn = func(pids []int) { ex.trace = append(ex.trace, "stop") }
 	listProcessesFn = func() []DetectedProcess { return nil }
 	dotnetParentPIDsFn = func() map[int]int { return nil }
-	dotnetBuildRunnerFn = func(_ context.Context, d string, _ []string, _ ...string) (string, error) {
+	dotnetBuildRunnerFn = func(_ context.Context, d string, _ []string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "msbuild" {
+			return "", nil
+		}
+		defer func() { writeFakeBuild(d) }()
 		ex.trace = append(ex.trace, "build:"+filepath.Base(d))
 		return "", nil
 	}
@@ -629,7 +646,11 @@ func TestDotnetPlanExecute_NoServiceStartedIsAFailure(t *testing.T) {
 func TestDotnetPlanExecute_FailedBuildSkipsThatServiceOnly(t *testing.T) {
 	// Arrange
 	ex := stubDotnetExecution(t)
-	dotnetBuildRunnerFn = func(_ context.Context, d string, _ []string, _ ...string) (string, error) {
+	dotnetBuildRunnerFn = func(_ context.Context, d string, _ []string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "msbuild" {
+			return "", nil
+		}
+		defer func() { writeFakeBuild(d) }()
 		ex.trace = append(ex.trace, "build:"+filepath.Base(d))
 		if filepath.Base(d) == "Api" {
 			return "error CS1002", errors.New("exit status 1")
@@ -745,5 +766,25 @@ func TestBuildDotnetInstrumentationPlan_UsersLogDirectoryIsKept(t *testing.T) {
 	// Assert
 	if _, set := plan.EnvVars[dotnetAutoLogDirVar]; set {
 		t.Errorf("the plan must not override the user's %s", dotnetAutoLogDirVar)
+	}
+}
+
+func TestPrintPlanSteps_NoLaunchNotesWhenNothingIsInstrumented(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	writeDotNetFile(t, dir, "Legacy/Legacy.csproj", dotNetExe48)
+	stubDotNet(t, true, runtimes10, nil)
+	stubDotnetInstaller(t, &fakeDotnetInstaller{})
+	stubLogDir(t)
+
+	// Act
+	plan := buildDotnetInstrumentationPlan(dotnetProject(dir), testCollectorEndpoint)
+	out := helpers.CaptureStdout(t, plan.PrintPlanSteps)
+
+	// Assert
+	for _, unwanted := range []string{"Every service listed above", testLogDir} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("preview must not contain %q when no service is launched:\n%s", unwanted, out)
+		}
 	}
 }

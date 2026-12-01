@@ -91,24 +91,36 @@ func checkDotNetPrerequisites(services []dotnet.Service) dotNetPrerequisites {
 	return res
 }
 
-func checkRuntimeFor(s dotnet.Service, installed []int, runtimesKnown bool) (ok bool, note string) {
-	var required []int
+// modernMajors returns the majors of the service's modern target frameworks.
+func modernMajors(s dotnet.Service) []int {
+	var majors []int
 	for _, f := range s.Frameworks {
 		if m := modernFramework.FindStringSubmatch(f); m != nil {
 			if major, err := strconv.Atoi(m[1]); err == nil {
-				required = append(required, major)
+				majors = append(majors, major)
 			}
 		}
 	}
-	if len(required) == 0 {
-		return true, "framework not found in the project or Directory.Build.props, runtime not checked"
-	}
+	return majors
+}
+
+// supportedMajors returns the majors at or above the instrumentation's minimum.
+func supportedMajors(majors []int) []int {
 	var supported []int
-	for _, major := range required {
+	for _, major := range majors {
 		if major >= dotNetMinRuntimeMajor {
 			supported = append(supported, major)
 		}
 	}
+	return supported
+}
+
+func checkRuntimeFor(s dotnet.Service, installed []int, runtimesKnown bool) (ok bool, note string) {
+	required := modernMajors(s)
+	if len(required) == 0 {
+		return true, "target framework not found in the project or Directory.Build.props, so the runtime was not checked; the instrumentation needs .NET 10 or newer and older runtimes start without telemetry"
+	}
+	supported := supportedMajors(required)
 	if len(supported) == 0 {
 		return false, fmt.Sprintf("targets %s, the instrumentation needs .NET %d or newer",
 			describeMajors(required), dotNetMinRuntimeMajor)

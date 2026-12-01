@@ -230,7 +230,7 @@ func (p *DotnetInstrumentationPlan) PrintPlanSteps() {
 		for i, pid := range p.Project.RunningProcessIDs {
 			pidStrs[i] = strconv.Itoa(pid)
 		}
-		fmt.Printf("     Stop running processes (PIDs: %s)\n", strings.Join(pidStrs, ", "))
+		fmt.Printf("     Stop running processes (PIDs: %s) and their dotnet run/watch parents\n", strings.Join(pidStrs, ", "))
 	}
 	p.printBuilds()
 	fmt.Println("     Environment:")
@@ -246,14 +246,36 @@ func (p *DotnetInstrumentationPlan) PrintPlanSteps() {
 		if s.Build.Existing {
 			detail += ", existing build"
 		}
+		if s.Note != "" {
+			detail += ", note: " + s.Note
+		}
 		fmt.Printf("       %s  (%s)\n", s.LaunchCommand, detail)
 	}
+	p.printLaunchNotes()
 	p.printSkipped()
 	if p.anySkipped() {
 		fmt.Println("     Services that are not instrumented automatically are not built or launched; manual steps are printed after the run.")
 	}
 	if len(p.Project.RunningProcessIDs) > 0 {
 		fmt.Println("     Services start with the current environment and without launch profiles (launchSettings.json); settings of the stopped processes are not carried over.")
+	}
+}
+
+// printLaunchNotes says what the launch steps imply that the list alone does
+// not: every listed service starts, and where the output goes.
+func (p *DotnetInstrumentationPlan) printLaunchNotes() {
+	count := 0
+	for _, s := range p.Services {
+		if s.Instrumented {
+			count++
+		}
+	}
+	if count == 0 {
+		return
+	}
+	fmt.Println("     Every service listed above is launched, whether or not it is running now.")
+	if dir, err := dotnetLogDirFn(); err == nil {
+		fmt.Printf("     Output of the services and of the instrumentation goes to %s\n", dir)
 	}
 }
 

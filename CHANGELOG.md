@@ -7,11 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- With the `dotnet-otel` flag on, `dtwiz install otel` finds the built library of .NET services in the artifacts output layout (`UseArtifactsOutput`) and by asking MSBuild, and reports a build that leaves no library instead of launching a missing file. xUnit v3/MSTest/NUnit/TUnit test projects, MAUI and mobile apps, and Aspire AppHost projects are no longer treated as services.
+
 ### Added
 
 - `dtwiz uninstall gcp --dynatrace-only` removes only the Dynatrace connection and monitoring configuration, without `gcloud`, for a project that was deleted or is no longer accessible. The preview lists the GCP service accounts that stay behind. The uninstall guidance boxes point to it.
-- With the `dotnet-otel` flag on, selecting a .NET project in `dtwiz install otel` shows a plan (per-service framework and runtime prerequisite check) and, after confirmation, downloads the latest OpenTelemetry .NET automatic instrumentation release (an existing installation is used as it is), verifies it against the release checksum (and the release attestation when the GitHub CLI is signed in) and installs it into `~/.opentelemetry/dotnet`. Target framework and self-contained settings are also read from the applicable `Directory.Build.props`. Launching the instrumented service is not automated yet; the Dynatrace .NET walkthrough follows.
-- With the `dotnet-otel` flag on, `dtwiz install otel` now also stops the project's running .NET processes (including a `dotnet watch` or `dotnet run` parent), builds services that need it, and launches every supported service with the OpenTelemetry .NET instrumentation active. Services start with dtwiz's environment (without Dynatrace credentials) and without `launchSettings.json`; their output goes to `~/.opentelemetry/dotnet-logs/`.
+- With the `dotnet-otel` flag on, selecting a .NET project in `dtwiz install otel` shows a plan (per-service framework and runtime prerequisite check) and, after confirmation, installs the latest OpenTelemetry .NET automatic instrumentation release (an existing installation is used as it is), verifies it against the release checksum (and the release attestation when the GitHub CLI is signed in) and installs it into `~/.opentelemetry/dotnet`. Target framework and self-contained settings are also read from the applicable `Directory.Build.props`. Services targeting a runtime older than .NET 10 are not instrumented automatically, because the current release does not attach to them; the Dynatrace .NET walkthrough follows for those.
+- With the `dotnet-otel` flag on, `dtwiz install otel` now also stops the project's running .NET processes (including a `dotnet watch` or `dotnet run` parent), builds services that need it, and launches every supported service with the OpenTelemetry .NET instrumentation active. Services start with dtwiz's environment (without Dynatrace credentials) and without `launchSettings.json`; their output goes to `~/.opentelemetry/dotnet-logs/`. The project list shows each project's target frameworks, and the preview states that every listed service is launched.
 
 ### Changed
 

@@ -103,10 +103,7 @@ func findBuiltLibrary(s Service) (path string, written time.Time, found bool) {
 		name = s.Name
 	}
 	binDir := filepath.Join(s.Dir, "bin")
-	configs, err := os.ReadDir(binDir)
-	if err != nil {
-		return "", time.Time{}, false
-	}
+	configs, _ := os.ReadDir(binDir)
 	for _, cfg := range configs {
 		if !cfg.IsDir() {
 			continue
@@ -125,7 +122,56 @@ func findBuiltLibrary(s Service) (path string, written time.Time, found bool) {
 			}
 		}
 	}
+	if lib, mod, ok := findArtifactsLibrary(s, name); ok && (!found || mod.After(written)) {
+		path, written, found = lib, mod, true
+	}
 	return path, written, found
+}
+
+// maxArtifactsDepth bounds how many parent directories are searched for an
+// artifacts directory.
+const maxArtifactsDepth = 8
+
+// findArtifactsLibrary looks for the library in the artifacts output layout
+// (UseArtifactsOutput): <root>/artifacts/bin/<project>/<config>[_<tfm>]/, where
+// root is the directory of the Directory.Build.props that enables it and
+// <config> is lowercase. The newest usable library wins.
+func findArtifactsLibrary(s Service, name string) (path string, written time.Time, found bool) {
+	project := strings.TrimSuffix(filepath.Base(s.ProjectFile), filepath.Ext(s.ProjectFile))
+	if project == "" || project == "." {
+		project = s.Name
+	}
+	dir := s.Dir
+	for depth := 0; depth < maxArtifactsDepth; depth++ {
+		projectBin := filepath.Join(dir, "artifacts", "bin", project)
+		if entries, err := os.ReadDir(projectBin); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() {
+					continue
+				}
+				lib := filepath.Join(projectBin, e.Name(), name+".dll")
+				info, err := os.Stat(lib)
+				if err != nil || info.IsDir() {
+					continue
+				}
+				if _, err := os.Stat(filepath.Join(filepath.Dir(lib), name+".runtimeconfig.json")); err != nil {
+					continue
+				}
+				if !found || info.ModTime().After(written) {
+					path, written, found = lib, info.ModTime(), true
+				}
+			}
+			if found {
+				return path, written, true
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return "", time.Time{}, false
 }
 
 // candidateFrameworks lists the framework directories to look in below a

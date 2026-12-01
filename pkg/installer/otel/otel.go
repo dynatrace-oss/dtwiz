@@ -455,6 +455,11 @@ func printProjectList(projects []detectedProject) {
 		if p.ModuleName != "" {
 			line += fmt.Sprintf("  (module: %s)", p.ModuleName)
 		}
+		if p.Runtime == dotNetRuntimeName {
+			if note := dotNetProjectNote(p.ScannedProject); note != "" {
+				line += fmt.Sprintf("  (%s)", note)
+			}
+		}
 		fmt.Println(line)
 	}
 	fmt.Println()

@@ -46,6 +46,10 @@ func TestBuildServices_BuildsOnlyServicesThatNeedIt(t *testing.T) {
 	plan := buildDotnetInstrumentationPlan(dotnetProject(dir), testCollectorEndpoint)
 	var built []string
 	stubDotnetBuildRunner(t, func(_ context.Context, d string, _ []string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "msbuild" {
+			return "", nil
+		}
+		defer func() { writeFakeBuild(d) }()
 		built = append(built, filepath.Base(d))
 		return "", nil
 	})
@@ -67,7 +71,11 @@ func TestBuildServices_FailureOfOneDoesNotStopTheNext(t *testing.T) {
 	// Arrange
 	plan, _ := planWithTwoServices(t)
 	var order []string
-	stubDotnetBuildRunner(t, func(_ context.Context, d string, _ []string, _ ...string) (string, error) {
+	stubDotnetBuildRunner(t, func(_ context.Context, d string, _ []string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "msbuild" {
+			return "", nil
+		}
+		defer func() { writeFakeBuild(d) }()
 		order = append(order, filepath.Base(d))
 		if filepath.Base(d) == "Api" {
 			return "error CS1002: ; expected", errors.New("exit status 1")
@@ -103,7 +111,11 @@ func TestBuildServices_FailureOfOneDoesNotStopTheNext(t *testing.T) {
 func TestBuildServices_SuccessUpdatesLibraryAndLaunchCommand(t *testing.T) {
 	// Arrange
 	plan, dir := planWithTwoServices(t)
-	stubDotnetBuildRunner(t, func(_ context.Context, d string, _ []string, _ ...string) (string, error) {
+	stubDotnetBuildRunner(t, func(_ context.Context, d string, _ []string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "msbuild" {
+			return "", nil
+		}
+		defer func() { writeFakeBuild(d) }()
 		name := filepath.Base(d)
 		writeDotNetFile(t, dir, name+"/bin/Debug/net10.0/"+name+".dll", "")
 		writeDotNetFile(t, dir, name+"/bin/Debug/net10.0/"+name+".runtimeconfig.json", "{}")
@@ -129,7 +141,10 @@ func TestBuildServices_InterruptedStopsTheBuilds(t *testing.T) {
 	plan, _ := planWithTwoServices(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	calls := 0
-	stubDotnetBuildRunner(t, func(ctx context.Context, _ string, _ []string, _ ...string) (string, error) {
+	stubDotnetBuildRunner(t, func(ctx context.Context, _ string, _ []string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "msbuild" {
+			return "", nil
+		}
 		calls++
 		cancel()
 		return "", ctx.Err()
@@ -151,4 +166,17 @@ func TestBuildServices_InterruptedStopsTheBuilds(t *testing.T) {
 			t.Errorf("%s marked failed by an interruption", s.Name)
 		}
 	}
+}
+
+// writeFakeBuild writes the library and runtime configuration a successful
+// build of the service in dir leaves behind.
+func writeFakeBuild(dir string) {
+	name := filepath.Base(dir)
+	if projects, _ := filepath.Glob(filepath.Join(dir, "*.csproj")); len(projects) == 1 {
+		name = strings.TrimSuffix(filepath.Base(projects[0]), ".csproj")
+	}
+	out := filepath.Join(dir, "bin", "Debug", "net10.0")
+	_ = os.MkdirAll(out, 0o755)
+	_ = os.WriteFile(filepath.Join(out, name+".dll"), nil, 0o644)
+	_ = os.WriteFile(filepath.Join(out, name+".runtimeconfig.json"), []byte("{}"), 0o644)
 }

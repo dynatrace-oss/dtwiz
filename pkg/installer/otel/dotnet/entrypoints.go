@@ -115,7 +115,7 @@ func DiscoverServices(projectDir string, markers []string) []Service {
 			continue
 		}
 		if !pf.IsService {
-			logger.Debug("skipping non-service project", "project", p, "test", pf.IsTest)
+			logger.Debug("skipping non-service project", "project", p, "test", pf.IsTest, "client_app", pf.IsClientApp, "apphost", pf.IsAppHost)
 			continue
 		}
 		name := pf.AssemblyName

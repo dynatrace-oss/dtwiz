@@ -3,6 +3,8 @@ package dotnet
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -62,11 +64,16 @@ func Build(ctx context.Context, run BuildRunner, s Service, env []string) (libra
 	if err != nil {
 		return "", &BuildError{Service: s.Name, Output: tailLines(out, maxBuildOutputLines), Err: err}
 	}
+	if lib := msbuildTargetPath(ctx, run, s, env); lib != "" {
+		return lib, nil
+	}
 	if lib, _, found := findBuiltLibrary(s); found {
 		return lib, nil
 	}
 	if lib := defaultLibrary(s); lib != "" {
-		return lib, nil
+		if _, err := os.Stat(lib); err == nil {
+			return lib, nil
+		}
 	}
 	return "", &BuildError{Service: s.Name, Output: tailLines(out, maxBuildOutputLines),
 		Err: fmt.Errorf("the build produced no library for %s", s.Name)}
@@ -78,4 +85,26 @@ func tailLines(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// msbuildTargetPath asks MSBuild where the build wrote the library, which
+// covers custom output layouts (artifacts output, OutputPath). It returns ""
+// when MSBuild cannot say or the file does not exist.
+func msbuildTargetPath(ctx context.Context, run BuildRunner, s Service, env []string) string {
+	args := []string{"msbuild", s.ProjectFile, "-nologo", "-getProperty:TargetPath"}
+	if len(s.Frameworks) > 1 {
+		args = append(args, "-p:TargetFramework="+s.Frameworks[0])
+	}
+	out, err := run(ctx, s.Dir, WithoutActivation(env), args...)
+	if err != nil {
+		return ""
+	}
+	lib := strings.TrimSpace(tailLines(out, 1))
+	if !filepath.IsAbs(lib) || !strings.EqualFold(filepath.Ext(lib), ".dll") {
+		return ""
+	}
+	if info, err := os.Stat(lib); err != nil || info.IsDir() {
+		return ""
+	}
+	return lib
 }

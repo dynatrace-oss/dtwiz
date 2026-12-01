@@ -3,7 +3,6 @@ package dotnet_test
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,7 +27,9 @@ func TestBuild_SuccessReturnsBuiltLibrary(t *testing.T) {
 	var gotDir string
 	var gotArgs []string
 	run := func(_ context.Context, dir string, _ []string, args ...string) (string, error) {
-		gotDir, gotArgs = dir, args
+		if gotArgs == nil {
+			gotDir, gotArgs = dir, args
+		}
 		return "ok", nil
 	}
 
@@ -120,18 +121,56 @@ func TestBuild_CancelledContextReturnsPromptly(t *testing.T) {
 	}
 }
 
-func TestBuild_NoLibraryProducedFallsBackToDefaultPath(t *testing.T) {
+func TestBuild_NoLibraryProducedFails(t *testing.T) {
 	// Arrange
 	s := buildService(t)
-	_ = os.MkdirAll(filepath.Join(s.Dir, "bin"), 0o755)
 	run := func(context.Context, string, []string, ...string) (string, error) { return "", nil }
 
 	// Act
 	got, err := dotnet.Build(context.Background(), run, s, nil)
 
 	// Assert
-	want := filepath.Join(s.Dir, "bin", "Debug", "net8.0", "Order.dll")
-	if err != nil || got != want {
-		t.Errorf("Build() = %q, %v, want %q", got, err, want)
+	var be *dotnet.BuildError
+	if !errors.As(err, &be) || got != "" {
+		t.Errorf("Build() = %q, %v, want a *BuildError and no library", got, err)
+	}
+}
+
+func TestBuild_UsesMSBuildTargetPath(t *testing.T) {
+	// Arrange
+	s := buildService(t)
+	lib := writeFile(t, t.TempDir(), "custom/Order.dll", "")
+	run := func(_ context.Context, _ string, _ []string, args ...string) (string, error) {
+		if args[0] == "msbuild" {
+			return lib + "\n", nil
+		}
+		return "ok", nil
+	}
+
+	// Act
+	got, err := dotnet.Build(context.Background(), run, s, nil)
+
+	// Assert
+	if err != nil || got != lib {
+		t.Errorf("Build() = %q, %v, want %q", got, err, lib)
+	}
+}
+
+func TestBuild_FindsArtifactsOutput(t *testing.T) {
+	// Arrange
+	root := t.TempDir()
+	dir := filepath.Join(root, "src", "Order")
+	s := dotnet.Service{Name: "Order", AssemblyName: "Order", Dir: dir,
+		ProjectFile: filepath.Join(dir, "Order.csproj"), Frameworks: []string{"net8.0"}}
+	lib := writeFile(t, root, "artifacts/bin/Order/debug/Order.dll", "")
+	writeFile(t, root, "artifacts/bin/Order/debug/Order.runtimeconfig.json", "{}")
+	run := func(context.Context, string, []string, ...string) (string, error) { return "", nil }
+
+	// Act
+	got, err := dotnet.Build(context.Background(), run, s, nil)
+
+	// Assert
+	if err != nil || got != lib {
+		t.Errorf("Build() = %q, %v, want %q", got, err, lib)
 	}
 }

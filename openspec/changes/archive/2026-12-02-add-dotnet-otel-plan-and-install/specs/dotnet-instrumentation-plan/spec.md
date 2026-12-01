@@ -25,7 +25,7 @@ While the `DTWIZ_DOTNET_OTEL` flag is enabled, selecting a detected .NET project
 
 ### Requirement: Supported .NET version
 
-A service SHALL be planned only when it targets a .NET version the upstream instrumentation supports: .NET 10 or newer for the current release. A service below that minimum SHALL be reported with its reason and SHALL NOT be launched, because the instrumentation would not attach and the service would run without telemetry.
+A service SHALL be planned only when it targets a .NET version the upstream instrumentation supports: .NET 10 or newer for the current release. A service below that minimum SHALL be reported with its reason and SHALL NOT be launched, because the instrumentation would not attach and the service would run without telemetry. The minimum is revisited whenever dtwiz is released and whenever the upstream release notes change it.
 
 #### Scenario: Target framework below the instrumentation's minimum
 
@@ -75,14 +75,32 @@ Before showing the plan, the system SHALL check that the `dotnet` command is ava
 
 - **GIVEN** a service whose target framework could not be read from its project file
 - **WHEN** the plan is built
-- **THEN** the service is planned with a note that its framework is unknown
-- **AND** the runtime check does not block it
+- **THEN** the service is planned and not blocked, because the framework may be defined where dtwiz does not read
+- **AND** the preview shows the note on the service's launch line, saying that the runtime version was not checked and that a runtime older than the supported minimum starts without telemetry
 
 #### Scenario: Prerequisites met
 
 - **GIVEN** `dotnet` is available and the runtime for each service's target framework is installed
 - **WHEN** the plan is built
 - **THEN** no prerequisite warning is shown
+
+### Requirement: Preview states what the launch implies
+
+When a service is to be launched, the preview SHALL say that every listed service is launched whether or not it is running, name the directory that receives the output of the services and of the instrumentation, and say in the stop line that `dotnet run|watch` parents are stopped with their services. The note about launch profiles is specified in `dotnet-instrumentation-launch`.
+
+#### Scenario: Launch implies more than the list shows
+
+- **GIVEN** a plan with at least one service to launch
+- **WHEN** the plan preview is shown
+- **THEN** a line says every listed service is launched, whether or not it is running now
+- **AND** a line names the directory that receives the output of the services and of the instrumentation
+- **AND** the stop line says that `dotnet run|watch` parents are stopped too
+
+#### Scenario: Nothing to launch
+
+- **GIVEN** no service can be instrumented
+- **WHEN** the plan preview is shown
+- **THEN** neither the launch-all line nor the output directory is shown
 
 ### Requirement: Plan lists the steps and how each service is instrumented
 
@@ -133,7 +151,7 @@ The preview SHALL list, in this order and as commands or short steps: download (
 
 ### Requirement: Services are built only when needed
 
-A service SHALL be built only when it has no usable built library or when its sources are newer than that library. A built library is usable when it lies in the project's build output for one of the service's target frameworks and its runtime configuration file is beside it. The build SHALL run without the instrumentation environment. The launch step SHALL use the existing library when no build is needed.
+A service SHALL be built only when it has no usable built library or when its sources are newer than that library. A built library is usable when it lies in the project's build output (`bin/` or the artifacts output directory) for one of the service's target frameworks and its runtime configuration file is beside it. The build SHALL run without the instrumentation environment. The launch step SHALL use the existing library when no build is needed.
 
 #### Scenario: Existing build is reused
 

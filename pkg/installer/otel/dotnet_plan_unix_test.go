@@ -15,7 +15,10 @@ import (
 func TestDotnetPlanExecute_InterruptedDuringBuildLaunchesNothing(t *testing.T) {
 	// Arrange
 	ex := stubDotnetExecution(t)
-	dotnetBuildRunnerFn = func(ctx context.Context, _ string, _ []string, _ ...string) (string, error) {
+	dotnetBuildRunnerFn = func(ctx context.Context, _ string, _ []string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "msbuild" {
+			return "", nil
+		}
 		_ = syscall.Kill(syscall.Getpid(), syscall.SIGINT)
 		<-ctx.Done()
 		return "", ctx.Err()

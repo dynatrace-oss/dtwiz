@@ -19,6 +19,8 @@ func TestParseProjectFile(t *testing.T) {
 		wantFramework   bool
 		wantSelfContain bool
 		wantTest        bool
+		wantClient      bool
+		wantAppHost     bool
 		wantLegacy      bool
 	}{
 		{name: "web", content: sdkProject("Microsoft.NET.Sdk.Web", "<TargetFramework>net8.0</TargetFramework>"), wantService: true, wantFrameworks: []string{"net8.0"}},
@@ -27,6 +29,9 @@ func TestParseProjectFile(t *testing.T) {
 		{name: "library", content: sdkProject("Microsoft.NET.Sdk", "<TargetFramework>net8.0</TargetFramework>"), wantFrameworks: []string{"net8.0"}},
 		{name: "test project by property", content: sdkProject("Microsoft.NET.Sdk", "<OutputType>Exe</OutputType><IsTestProject>true</IsTestProject><TargetFramework>net8.0</TargetFramework>"), wantTest: true, wantFrameworks: []string{"net8.0"}},
 		{name: "test project by package", content: `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="17"/></ItemGroup></Project>`, wantTest: true, wantFrameworks: []string{"net8.0"}},
+		{name: "xunit v3 test project", content: `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="xunit.v3.mtp-v2"/></ItemGroup></Project>`, wantTest: true, wantFrameworks: []string{"net8.0"}},
+		{name: "MAUI app", content: sdkProject("Microsoft.NET.Sdk", "<OutputType>Exe</OutputType><UseMaui>true</UseMaui><TargetFrameworks>net8.0-android;net8.0-ios</TargetFrameworks>"), wantClient: true, wantFrameworks: []string{"net8.0-android", "net8.0-ios"}},
+		{name: "Aspire AppHost", content: `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Aspire.Hosting.AppHost"/></ItemGroup></Project>`, wantAppHost: true, wantFrameworks: []string{"net8.0"}},
 		{name: "multi-target", content: sdkProject("Microsoft.NET.Sdk.Web", "<TargetFrameworks>net8.0; net9.0</TargetFrameworks>"), wantService: true, wantFrameworks: []string{"net8.0", "net9.0"}},
 		{name: ".NET Framework", content: sdkProject("Microsoft.NET.Sdk", "<OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework>"), wantService: true, wantFrameworks: []string{"net48"}, wantFramework: true},
 		{name: "mixed targets are not .NET Framework", content: sdkProject("Microsoft.NET.Sdk", "<OutputType>Exe</OutputType><TargetFrameworks>net8.0;net48</TargetFrameworks>"), wantService: true, wantFrameworks: []string{"net8.0", "net48"}},
@@ -47,7 +52,7 @@ func TestParseProjectFile(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if got.IsService != tt.wantService || got.IsTest != tt.wantTest || got.LegacyFormat != tt.wantLegacy ||
+			if got.IsService != tt.wantService || got.IsClientApp != tt.wantClient || got.IsAppHost != tt.wantAppHost || got.IsTest != tt.wantTest || got.LegacyFormat != tt.wantLegacy ||
 				got.DotNetFramework != tt.wantFramework || got.SelfContained != tt.wantSelfContain ||
 				got.AssemblyName != tt.wantAssembly || !reflect.DeepEqual(got.Frameworks, tt.wantFrameworks) {
 				t.Errorf("got %+v", got)

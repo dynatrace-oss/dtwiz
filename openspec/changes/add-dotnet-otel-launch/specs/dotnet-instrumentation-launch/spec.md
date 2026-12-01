@@ -69,7 +69,7 @@ The system SHALL stop the running processes that were matched to the selected pr
 
 ### Requirement: Services are built before launch
 
-A service that needs a build, as decided by the plan, SHALL be built before it is launched. The build SHALL run without the instrumentation environment. A failed build SHALL be reported with the service name and the build output and SHALL NOT stop the other services from being built or launched. A service whose build failed SHALL NOT be launched.
+A service that needs a build, as decided by the plan, SHALL be built before it is launched. The build SHALL run without the instrumentation environment. A build that leaves no library SHALL count as failed. A failed build SHALL be reported with the service name and the build output and SHALL NOT stop the other services from being built or launched. A service whose build failed SHALL NOT be launched.
 
 #### Scenario: Build succeeds
 
@@ -77,6 +77,18 @@ A service that needs a build, as decided by the plan, SHALL be built before it i
 - **WHEN** the plan is executed
 - **THEN** the service is built without the instrumentation variables set
 - **AND** it is launched from the library the build produced
+
+#### Scenario: Custom output directory
+
+- **GIVEN** a repository that uses artifacts output (`artifacts/bin/<project>/debug/`)
+- **WHEN** a service is built and launched
+- **THEN** it is launched from the library in the artifacts directory
+
+#### Scenario: Build leaves no library
+
+- **GIVEN** a build that succeeds but produces no library for the service
+- **WHEN** the plan is executed
+- **THEN** the service is reported as a failed build and is not launched
 
 #### Scenario: Existing build
 

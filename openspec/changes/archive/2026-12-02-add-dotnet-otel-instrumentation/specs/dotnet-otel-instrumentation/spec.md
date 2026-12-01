@@ -24,15 +24,14 @@ All .NET OpenTelemetry behavior SHALL be available only while the `DTWIZ_DOTNET_
 
 ### Requirement: Delivery in steps behind the flag
 
-.NET instrumentation SHALL be delivered in steps: (1) project detection, (2) prerequisites and plan preview, (3) instrumentation installation, (4) launch of the instrumented services, (5) uninstall and ingest watch. Steps MAY ship together (steps 2 and 3 do). A step that has not shipped SHALL end in the manual-steps outcome for .NET; until step 3 ships it SHALL NOT change the machine, and until step 4 ships it SHALL NOT stop or start processes.
+.NET instrumentation SHALL be delivered in steps: (1) detection, (2) plan preview, (3) installation, (4) launch, (5) uninstall and ingest watch. Steps 1 to 4 have shipped; step 5 has not, so dtwiz does not yet stop or remove the services it launched. A service that cannot be instrumented automatically SHALL end in the manual-steps outcome.
 
-#### Scenario: Only detection has shipped
+#### Scenario: Service that cannot be instrumented
 
-- **GIVEN** the flag is enabled and only step 1 has shipped
-- **WHEN** the user selects a detected .NET project
-- **THEN** the discovered services are shown
-- **AND** the user is pointed to the Dynatrace .NET walkthrough
-- **AND** nothing is downloaded, installed, stopped or started
+- **GIVEN** the flag is enabled and a selected project has a service targeting `net8.0`
+- **WHEN** the plan is executed
+- **THEN** that service is not built or launched
+- **AND** the user is pointed to the Dynatrace .NET walkthrough for it
 
 ### Requirement: No changes to the user's project
 

@@ -63,7 +63,7 @@ func TestCheckDotNetPrerequisites(t *testing.T) {
 		{name: "multi-target all missing", found: true, listOut: runtimes10,
 			service: dotnet.Service{Name: "Api", Frameworks: []string{"net11.0", "net12.0"}}, wantNote: "requires .NET 11 or 12 runtime, not installed (found .NET 10)"},
 		{name: "unknown framework is not blocked", found: true, listOut: runtimes10,
-			service: dotnet.Service{Name: "Api"}, wantInstr: true, wantNote: "framework not found in the project or Directory.Build.props, runtime not checked"},
+			service: dotnet.Service{Name: "Api"}, wantInstr: true, wantNote: "target framework not found in the project or Directory.Build.props, so the runtime was not checked; the instrumentation needs .NET 10 or newer and older runtimes start without telemetry"},
 		{name: "unparseable output is not blocked", found: true, listOut: "something unexpected\n",
 			service: dotnet.Service{Name: "Api", Frameworks: []string{"net10.0"}}, wantInstr: true,
 			wantNote: "installed runtimes could not be determined, runtime not checked"},
