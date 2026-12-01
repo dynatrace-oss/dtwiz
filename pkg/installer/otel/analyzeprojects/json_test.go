@@ -1,4 +1,4 @@
-package projectreport_test
+package analyzeprojects
 
 import (
 	"bytes"
@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/projectreport"
 )
 
 type decodedInventory struct {
@@ -22,7 +21,7 @@ type decodedInventory struct {
 func renderJSON(t *testing.T, inv otel.ProjectInventory) (string, decodedInventory) {
 	t.Helper()
 	var buf bytes.Buffer
-	if err := projectreport.RenderJSON(&buf, inv); err != nil {
+	if err := RenderJSON(&buf, inv); err != nil {
 		t.Fatalf("RenderJSON() error = %v", err)
 	}
 	var doc decodedInventory

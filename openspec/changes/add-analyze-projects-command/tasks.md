@@ -18,8 +18,8 @@
 
 ## 4. Presentation
 
-- [x] 4.1 Add `pkg/installer/otel/projectreport/text.go` with `RenderText(io.Writer, otel.ProjectInventory)` (design D8): header, divider, `Scanned:` line, `Runtimes:` when filtered, tabwriter table PATH, RUNTIME, MARKERS, NOTES, `~` home prefix, notes order, footer `Instrument one:  dtwiz install otel --project <path> --runtime <runtime>` only when projects exist, `No projects found.` otherwise; verify with `text_test.go` golden-string tests for the default sample, a filtered sample, the notes column (PIDs, module, `manual steps after install`, unavailable reason), and the empty result
-- [x] 4.2 Add `pkg/installer/otel/projectreport/json.go` with `RenderJSON(io.Writer, otel.ProjectInventory)`: private snake_case DTOs, status strings, `omitempty` on optional fields, `projects` never `null`, `install_command` for `instrumentable` and `manual_steps` only, path double-quoted when it contains whitespace or shell-special characters; verify with `json_test.go` that unmarshals the output and asserts keys, values, the quoted-path command, missing `install_command` for unavailable runtimes, and `"projects": []` for an empty result
+- [x] 4.1 Add `pkg/installer/otel/analyzeprojects/text.go` with `RenderText(io.Writer, otel.ProjectInventory)` (design D8): header, divider, `Scanned:` line, `Runtimes:` when filtered, tabwriter table PATH, RUNTIME, MARKERS, NOTES, `~` home prefix, notes order, footer `Instrument one:  dtwiz install otel --project <path> --runtime <runtime>` only when projects exist, `No projects found.` otherwise; verify with `text_test.go` golden-string tests for the default sample, a filtered sample, the notes column (PIDs, module, `manual steps after install`, unavailable reason), and the empty result
+- [x] 4.2 Add `pkg/installer/otel/analyzeprojects/json.go` with `RenderJSON(io.Writer, otel.ProjectInventory)`: private snake_case DTOs, status strings, `omitempty` on optional fields, `projects` never `null`, `install_command` for `instrumentable` and `manual_steps` only, path double-quoted when it contains whitespace or shell-special characters; verify with `json_test.go` that unmarshals the output and asserts keys, values, the quoted-path command, missing `install_command` for unavailable runtimes, and `"projects": []` for an empty result
 
 ## 5. Commands
 
@@ -33,5 +33,5 @@
 
 ## 7. Integration checks
 
-- [x] 7.1 Round trip on a fixture tree containing a directory with both `package.json` and `requirements.txt`: every `install_command` from `analyze projects --json` is accepted by `ResolveProjectRuntime` and resolves to the listed runtime; verify with a test in `pkg/installer/otel/projectreport/json_test.go` that feeds rendered commands back through flag parsing
+- [x] 7.1 Round trip on a fixture tree containing a directory with both `package.json` and `requirements.txt`: every `install_command` from `analyze projects --json` is accepted by `ResolveProjectRuntime` and resolves to the listed runtime; verify with a test in `pkg/installer/otel/analyzeprojects/json_test.go` that feeds rendered commands back through flag parsing
 - [x] 7.2 Run `make test` and `make lint`; verify both pass with no new lint findings

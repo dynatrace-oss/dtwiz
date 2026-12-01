@@ -1,4 +1,4 @@
-package projectreport
+package analyzeprojects
 
 import (
 	"encoding/json"
