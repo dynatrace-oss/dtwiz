@@ -41,7 +41,7 @@ Layout: .NET-specific logic that needs no `otel` types goes in `pkg/installer/ot
 
 ## 6. Specs housekeeping
 
-- [x] 6.1 Refine the sibling unarchived specs so they agree with this change: `dotnet-otel-instrumentation` "Delivery in steps" and "Same plan, confirmation and watch flow", `dotnet-instrumentation-plan` "Outcome until launching ships" (now superseded) and "Walkthrough link in the outcome", and design D4/D6 where they say step 4 will do something else; verify with `openspec validate add-dotnet-otel-instrumentation --strict`, `openspec validate add-dotnet-otel-plan-and-install --strict` and `make markdownlint`
+- [x] 6.1 Express the edits to the consolidated specs as delta specs of this change (`dotnet-otel-instrumentation`, `dotnet-project-detection`, `dotnet-instrumentation-plan`) and leave the archived changes as they were archived; verify with `openspec validate add-dotnet-otel-launch --strict` and `make markdownlint`
 - [x] 6.2 Run `openspec validate add-dotnet-otel-launch --strict`; it passes
 
 ## 7. Integration checks
@@ -54,4 +54,4 @@ Layout: .NET-specific logic that needs no `otel` types goes in `pkg/installer/ot
 ## Workflow follow-up
 
 - Step 5 (uninstall, including stopping or warning about running instrumented services) gets its own change after this one lands.
-- Archive the umbrella change and plan-and-install before or together with this one, so the `dotnet-*` capabilities exist in `openspec/specs/`.
+- The umbrella change and plan-and-install are archived, so the `dotnet-*` capabilities exist in `openspec/specs/` and the deltas of this change apply to them.

@@ -14,7 +14,7 @@ Steps 1-3 of .NET auto-instrumentation (`add-dotnet-otel-instrumentation`, `add-
   - report each started service with its name and PID, report a service that exits during start-up as failed, and fail the command only when no service started;
   - finish with the ingest watch, as the other runtimes do.
 - Specify the environment of a launched service: the activation and exporter variables from step 3, `OTEL_SERVICE_NAME`, the inherited environment **without Dynatrace credentials** (the local collector holds them), and no restoration of the stopped process's own environment or `launchSettings.json` profile. The preview says this once.
-- Replace the "outcome until launching ships" behavior of the plan: the manual-steps outcome (walkthrough link) remains only for services that are not instrumented automatically. Because the capabilities this refines are not archived yet, the sibling changes' requirements are edited by a task, not by a delta here.
+- Replace the "outcome until launching ships" behavior of the plan: the manual-steps outcome (walkthrough link) remains only for services that are not instrumented automatically. The consolidated specs are updated through the deltas of this change.
 - Gate everything behind the existing `DTWIZ_DOTNET_OTEL` flag. No new flag and **no new subcommand**: the flow stays `dtwiz install otel` / `dtwiz setup`, with `--project`, `--dry-run` and `--yes` as for other runtimes.
 - **No breaking changes** for users without the flag.
 
@@ -26,7 +26,9 @@ Steps 1-3 of .NET auto-instrumentation (`add-dotnet-otel-instrumentation`, `add-
 
 ### Modified Capabilities
 
-None. `dotnet-otel-instrumentation` ("Delivery in steps", "Same plan, confirmation and watch flow"), `dotnet-instrumentation-plan` ("Outcome until launching ships", "Walkthrough link in the outcome") and `dotnet-project-detection` exist only as unarchived deltas in the two sibling changes, so they are refined in place (task 6.1) and become MODIFIED deltas only if one of them is archived first.
+- `dotnet-otel-instrumentation`: "Delivery in steps" (steps 1 to 4 have shipped) and the supported .NET version (.NET 10 or newer).
+- `dotnet-project-detection`: test projects recognized by framework packages, mobile client apps and Aspire AppHosts are not services; the project list shows target frameworks.
+- `dotnet-instrumentation-plan`: supported .NET version, strict runtime check, preview states what the launch implies, Aspire apps mean manual steps, manual steps content, outcome of executing the plan (renamed from "Outcome until launching ships"), and the walkthrough link.
 
 ## Impact
 

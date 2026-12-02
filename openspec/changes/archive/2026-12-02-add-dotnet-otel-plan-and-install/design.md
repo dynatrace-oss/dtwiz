@@ -40,9 +40,9 @@ Upstream facts, verified against release v1.20.0 (2026-11-20) of `open-telemetry
 
 ### D3. Prerequisite check via `dotnet --list-runtimes`
 
-`dotnet` is located with the existing lookup seam; installed runtimes come from `dotnet --list-runtimes` (the `Microsoft.NETCore.App` lines) and are compared by major version with the service's target framework: the installed runtimes must include exactly the service's major (changed from "the same or a newer major" in `add-dotnet-otel-launch`, see below). Multi-target services pass when any listed framework is satisfied. Unknown frameworks, and runtime listings that fail or cannot be parsed, pass with a note instead of blocking. A missing `dotnet` or no matching runtime gives per-service reasons and, if no service remains, the manual outcome. `Microsoft.AspNetCore.App` is not checked separately: the project reading does not record whether a service is a web service, and the ASP.NET runtime is installed together with the shared runtime in the usual installs. *Alternative:* require the SDK (rejected: published apps run with the runtime alone).
+`dotnet` is located with the existing lookup seam; installed runtimes come from `dotnet --list-runtimes` (the `Microsoft.NETCore.App` lines) and are compared by major version with the service's target framework: the same or a newer installed major passes, as the spec says. Multi-target services pass when any listed framework is satisfied. Unknown frameworks, and runtime listings that fail or cannot be parsed, pass with a note instead of blocking. A missing `dotnet` or no matching runtime gives per-service reasons and, if no service remains, the manual outcome. `Microsoft.AspNetCore.App` is not checked separately: the project reading does not record whether a service is a web service, and the ASP.NET runtime is installed together with the shared runtime in the usual installs. *Alternative:* require the SDK (rejected: published apps run with the runtime alone).
 
-A newer installed major only runs an older app when .NET rolls forward, which is not the default. Decided in `add-dotnet-otel-launch`: the check is strict (exact major) and `DOTNET_ROLL_FORWARD` is not set, so a service that would fail at start-up is reported in the preview instead; the note names the majors that are installed.
+A newer installed major only runs an older app when .NET rolls forward, which is not the default. Step 4 must therefore either set `DOTNET_ROLL_FORWARD` for the launched process or re-check strictly; this change does not launch anything.
 
 ### D4. Install location and layout
 
@@ -60,15 +60,11 @@ The optional `additional-deps-*` files (`generate-additional-deps.*`, the copy p
 
 ### D7. Execute ends in the manual outcome until step 4
 
-> Superseded by `add-dotnet-otel-launch`: once step 4 ships, `Execute` launches the services and the manual outcome remains only for services that are not instrumented automatically.
-
 `Execute` = (install or reuse) then the existing manual-steps outcome with a line saying that automatic launch is not available yet. This mirrors Go's "toolchain not installed" outcome and keeps the flag-gated flow shippable without the launch code. Ctrl+C is handled with a context like Go's `Execute`, and the temporary directory is cleaned on cancel.
 
 ### D8. Where the token goes
 
-Steps 2 and 3 launch nothing, so no token or exporter environment is produced here; no credential is read by the plan.
-
-> Decided in `add-dotnet-otel-launch` (D5): the launched services never get a token. The exporter points at the local collector, which holds the credentials, and the credential filter removes any token from the inherited environment. The "never in the preview or on disk" rule stays in the umbrella spec.
+Steps 2 and 3 launch nothing, so no token or exporter environment is produced here; no credential is read by the plan. The "token only through the launched process's environment, never in the preview or on disk" rule stays in the umbrella spec and gets its tests in step 4. Per the umbrella design the exporter points at the local collector, so the application process may not need the token at all; step 4 decides that.
 
 ### D9. Tests with a fake release
 
@@ -80,9 +76,9 @@ The preview lists the whole procedure the feature is heading for, in the style o
 
 The activation environment is computed in the `dotnet` package (`ActivationEnv`) so step 4 reuses the same code for the real launch.
 
-**Build and launch form** (follows Go: build with a clean environment, then launch the result). A service is launched as `dotnet <built library>`, with the environment above. The build runs without the profiler environment, which avoids instrumenting the SDK and MSBuild (what `dotnet run` would do). The build is skipped when a usable built library exists: `bin/<configuration>/<framework>/<assembly>.dll`, or `artifacts/bin/<project>/<configuration>[_<framework>]/<assembly>.dll` when the repository uses artifacts output (`UseArtifactsOutput`), with its `.runtimeconfig.json` beside it, for one of the service's frameworks; with several configurations the most recently written wins. It is not skipped when a source file of the project is newer than the library: the check walks the project directory (the solution directory, so library projects are covered), skipping `bin`, `obj` and the other ignored directories, and compares modification times of `.cs`, `.razor`, `.cshtml`, `.fs`, `.vb`, `.csproj`, `.props` and `appsettings*.json` files. It is the `make` heuristic, not MSBuild's own up-to-date check: it errs toward building, and when the walk is cut off at its file limit the build runs. *Alternatives:* always `dotnet build` (rejected: needless work and a touch of `bin`/`obj` when everything is current); relaunch the command line of the running process (not chosen: a second source of truth for the launch form; may be revisited in step 4).
+**Build and launch form** (follows Go: build with a clean environment, then launch the result). A service is launched as `dotnet <built library>`, with the environment above. The build runs without the profiler environment, which avoids instrumenting the SDK and MSBuild (what `dotnet run` would do). The build is skipped when a usable built library exists: `bin/<configuration>/<framework>/<assembly>.dll` with its `.runtimeconfig.json` beside it, for one of the service's frameworks; with several configurations the most recently written wins. It is not skipped when a source file of the project is newer than the library: the check walks the project directory (the solution directory, so library projects are covered), skipping `bin`, `obj` and the other ignored directories, and compares modification times of `.cs`, `.razor`, `.cshtml`, `.fs`, `.vb`, `.csproj`, `.props` and `appsettings*.json` files. It is the `make` heuristic, not MSBuild's own up-to-date check: it errs toward building, and when the walk is cut off at its file limit the build runs. *Alternatives:* always `dotnet build` (rejected: needless work and a touch of `bin`/`obj` when everything is current); relaunch the command line of the running process (not chosen: a second source of truth for the launch form; may be revisited in step 4).
 
-The library path of a service that still has to be built is the default output path (`bin/Debug/<framework>/<assembly>.dll`); after the build the exact path is taken from MSBuild (`dotnet msbuild -getProperty:TargetPath`), then from the search above; a build that leaves no library is an error, so a service is never launched from a library that does not exist. Not yet settled for step 4: `launchSettings.json` (a launched library ignores the launch profile that `dotnet run` applies) and `DOTNET_ROLL_FORWARD`.
+The library path of a service that still has to be built is the default output path (`bin/Debug/<framework>/<assembly>.dll`); a project with a custom output path gets the exact path in step 4, by asking MSBuild after the build. Not yet settled for step 4: `launchSettings.json` (a launched library ignores the launch profile that `dotnet run` applies) and `DOTNET_ROLL_FORWARD`.
 
 ### D11. An existing installation is used as it is
 

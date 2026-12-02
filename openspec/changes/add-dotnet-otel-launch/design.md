@@ -89,6 +89,18 @@ Found in the first real launch: on .NET 8 the services started, but the instrume
 
 As in the Go plan, replaceable package variables: stop (`stopProcesses`), build runner, launcher (returns `*ManagedProcess`), summary, and the process lister used for parent lookup. Tests never start a real `dotnet` process, never use the network and never touch the real home directory.
 
+### D12. Test projects, mobile apps and Aspire AppHosts are not services
+
+Service classification (step 1) also skips test projects recognized by a test SDK or test framework package reference (`Microsoft.NET.Test.Sdk`, `xunit*`, `MSTest*`, `NUnit*`, `TUnit*`) or a `*.Tests` name, mobile client apps (`UseMaui`, `Microsoft.Maui.*`, `-android`/`-ios`/`-maccatalyst` frameworks) and Aspire AppHost projects (`Aspire.Hosting.AppHost`), because launching every supported service would otherwise start them. A project that contains an AppHost ends in the manual-steps outcome: the AppHost starts the services, so it has to be started with the instrumentation environment. The project list shows each project's target frameworks, without checking installed runtimes.
+
+### D13. Build output lookup covers artifacts output and asks MSBuild
+
+A built library is also found in the artifacts output layout (`artifacts/bin/<project>/<configuration>[_<framework>]/<assembly>.dll`) when the repository uses `UseArtifactsOutput`. After a build the exact path is taken from MSBuild (`dotnet msbuild -getProperty:TargetPath`), then from that search; a build that leaves no library is an error, so a service is never launched from a library that does not exist.
+
+### D14. Decisions of this change that supersede earlier steps
+
+Recorded here because the archived sibling changes are not edited: the plan's `Execute` launches the services and the manual outcome remains only for services that are not instrumented automatically (D8); the launched services never get a token (D5); the runtime check is strict, exact major, without `DOTNET_ROLL_FORWARD` (D9); the minimum runtime is .NET 10 (D10).
+
 ## Risks / Trade-offs
 
 - **Launch-all starts services the user did not run, and services that read `PORT` from their own environment collide** (the coffee-shop example: with no `PORT`, several services want the default port). → The preview lists every launch before confirmation; start-up failures are reported per service with the log pointer and do not stop the others. Not solved here: per-service environment configuration would be a separate feature.
@@ -101,7 +113,7 @@ As in the Go plan, replaceable package variables: stop (`stopProcesses`), build 
 
 ## Migration Plan
 
-Ships behind the existing flag; no data migration. Rollback is leaving the flag off or reverting the change. Before archiving, the sibling specs are refined (tasks 6.1), because their "until launching ships" requirements are superseded by this change.
+Ships behind the existing flag; no data migration. Rollback is leaving the flag off or reverting the change. The "until launching ships" requirements of the consolidated specs are superseded through delta specs of this change (task 6.1), which are applied when it is archived.
 
 ## Open Questions
 
