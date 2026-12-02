@@ -1843,6 +1843,9 @@ func TestInstallOtelCollectorWithProject_DotNet_NothingInstrumentableGoesToManua
 	stubDotNet(t, true, runtimes8, nil)
 	fake := &fakeDotnetInstaller{}
 	stubDotnetInstaller(t, fake)
+	// The per-service plan detail (skipped services) is shown with -v only.
+	t.Cleanup(func() { logger.Init(false, 0) })
+	logger.Init(false, 1)
 
 	// Act
 	var slug string
