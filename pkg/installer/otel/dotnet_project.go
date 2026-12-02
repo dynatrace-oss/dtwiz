@@ -120,9 +120,9 @@ func dotNetProjectNote(proj ScannedProject) string {
 		if s.UnsupportedReason() != "" {
 			continue
 		}
-		majors := modernMajors(s)
+		majors := dotnet.ModernMajors(s)
 		// A service with an unreadable framework is not ruled out here.
-		if len(majors) == 0 || len(supportedMajors(majors)) > 0 {
+		if len(majors) == 0 || len(dotnet.SupportedMajors(majors)) > 0 {
 			instrumentable = true
 		}
 	}
@@ -131,7 +131,7 @@ func dotNetProjectNote(proj ScannedProject) string {
 		note = "frameworks: " + strings.Join(frameworks, ", ")
 	}
 	if !instrumentable {
-		note += "; not instrumented automatically, needs .NET " + strconv.Itoa(dotNetMinRuntimeMajor) + " or newer"
+		note += "; not instrumented automatically, needs .NET " + strconv.Itoa(dotnet.MinRuntimeMajor) + " or newer"
 	}
 	return note
 }

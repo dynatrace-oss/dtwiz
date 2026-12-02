@@ -140,7 +140,7 @@ func buildDotnetInstrumentationPlan(proj detectedProject, collectorEndpoint stri
 		return plan
 	}
 
-	prereq := checkDotNetPrerequisites(services)
+	prereq := dotnet.CheckPrerequisites(services)
 	for _, c := range prereq.Services {
 		sp := DotnetServicePlan{Service: c.Service, Instrumented: c.Instrumented, Note: c.Note}
 		if c.Instrumented {
@@ -149,7 +149,7 @@ func buildDotnetInstrumentationPlan(proj detectedProject, collectorEndpoint stri
 		plan.Services = append(plan.Services, sp)
 	}
 	if prereq.DotnetMissing {
-		plan.ManualReason = ".NET is not installed (dotnet was not found on PATH); install it from " + dotNetDownloadURL
+		plan.ManualReason = ".NET is not installed (dotnet was not found on PATH); install it from " + dotnet.DownloadURL
 		return plan
 	}
 

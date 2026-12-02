@@ -67,6 +67,23 @@ func (f *fakeDotnetInstaller) Install(context.Context) (dotnet.Result, error) {
 func (f *fakeDotnetInstaller) Installed() (string, bool) { return f.installed, f.installed != "" }
 
 // stubDotnetInstaller makes plan building use fake.
+const runtimes10 = "Microsoft.AspNetCore.App 10.0.1 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]\n" +
+	"Microsoft.NETCore.App 10.0.1 [/usr/share/dotnet/shared/Microsoft.NETCore.App]\n"
+
+// stubDotNet replaces the dotnet lookup and runtime listing for one test.
+func stubDotNet(t *testing.T, found bool, listOut string, listErr error) {
+	t.Helper()
+	oldLook, oldList := dotnet.LookPathFn, dotnet.ListRuntimesFn
+	t.Cleanup(func() { dotnet.LookPathFn, dotnet.ListRuntimesFn = oldLook, oldList })
+	dotnet.LookPathFn = func(string) (string, error) {
+		if !found {
+			return "", errors.New("not found")
+		}
+		return "/usr/bin/dotnet", nil
+	}
+	dotnet.ListRuntimesFn = func() (string, error) { return listOut, listErr }
+}
+
 func stubDotnetInstaller(t *testing.T, fake *fakeDotnetInstaller) {
 	t.Helper()
 	old := dotnetNewInstallerFn
@@ -342,7 +359,7 @@ func TestBuildDotnetInstrumentationPlan_ManualOutcomes(t *testing.T) {
 		{name: "dotnet missing",
 			files:      map[string]string{"Api/Api.csproj": dotNetWebNet10},
 			wantReason: ".NET is not installed",
-			wantInOut:  []string{"Skipped: Api (.NET is not installed)", dotNetDownloadURL}},
+			wantInOut:  []string{"Skipped: Api (.NET is not installed)", dotnet.DownloadURL}},
 		{name: "runtime missing for every service",
 			files: map[string]string{"Api/Api.csproj": dotNetWebNet10}, dotnet: true,
 			runtimes:   "Microsoft.NETCore.App 6.0.30 [/x]\n",
