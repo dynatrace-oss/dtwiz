@@ -315,6 +315,3 @@ func (p *DotnetInstrumentationPlan) Execute() error {
 func printDotNetWalkthrough() {
 	fmt.Printf("  %s\n", termLink("Instrument your .NET app", dotNetWalkthrough))
 }
-
-// compile-time check that the plan satisfies the runtime plan interface.
-var _ InstrumentationPlan = (*DotnetInstrumentationPlan)(nil)
