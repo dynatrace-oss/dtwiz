@@ -183,12 +183,13 @@ func installGCPWithRunner(
 	dtc dtclient,
 ) error {
 	var projectID string
-	if err := display.RunQuiet("Checking Google Cloud project", func(*display.Step) error {
-		var err error
-		projectID, _, err = gcpAccountInfo(runner)
-		return err
-	}); err != nil {
-		return err
+	var preflightErr error
+	_ = display.RunQuiet("Checking Google Cloud project", func(*display.Step) error {
+		projectID, _, preflightErr = gcpAccountInfo(runner)
+		return nil // a failed preflight is reported by its guidance box, not a ✗ line
+	})
+	if preflightErr != nil {
+		return reportPreflight(verbInstall, preflightErr)
 	}
 
 	name := integrationNameForEnv(envURL)

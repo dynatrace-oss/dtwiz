@@ -9,7 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `dtwiz uninstall gcp --dynatrace-only` removes only the Dynatrace connection and monitoring configuration, without `gcloud`, for a project that was deleted or is no longer accessible. The preview lists the GCP service accounts that stay behind. The uninstall guidance boxes point to it.
+
+### Changed
+
+- `dtwiz install gcp`, `update gcp` and `uninstall gcp` show an info box instead of a one-line error when `gcloud` has no active account or project. The box names the logged-in account and lists the commands to fix it (`gcloud auth login`, or `gcloud projects list` and `gcloud config set project <PROJECT_ID>`) followed by the command to re-run. The command exits non-zero and is reported to self-monitoring as `config_error`.
+- `dtwiz uninstall gcp` no longer runs without an active `gcloud` account and project. Previously it removed only the Dynatrace resources and silently left the GCP service account and its Viewer binding in place; now it removes nothing and explains how to select the project.
+- `dtwiz install gcp`, `update gcp` and `uninstall gcp` treat `gcloud` as logged in only when the active account has stored credentials (`gcloud auth list`), the same check `dtwiz setup` uses. An account that is configured but was never logged in now shows the `gcloud auth login` guidance instead of failing at the first step.
+- `dtwiz setup` shows `` `gcloud projects list`, then `gcloud config set project <PROJECT_ID>` `` as the GCP unlock hint when you are signed in to `gcloud` without a project.
+
+### Fixed
+
+- `dtwiz setup` and `dtwiz analyze` no longer report a logged-out `gcloud` as signed in. A `gcloud` warning was read as the account name, so `setup` suggested selecting a project instead of `gcloud auth login`; and a logged-out user with a project configured was offered GCP setup. GCP now counts as available only with an active account and project.
+
+## [1.17.0] - 2026-11-30
+
+### Added
+
 - `dotnet-otel` feature flag (`--dotnet-otel` or `DTWIZ_DOTNET_OTEL=true`, off by default) gating upcoming .NET OpenTelemetry auto-instrumentation support.
+- Windows SmartScreen guidance (`docs/troubleshooting/windows-smartscreen-guidance.md`, linked from the README) explains how to check the Dynatrace LLC signature before running the binary.
+
+### Changed
+
+- Release: the Windows `dtwiz` binaries are now Authenticode-signed by Dynatrace, and the zips and `checksums.txt` cover the signed files. Snapshot and fork builds stay unsigned.
 
 ## [1.16.0] - 2026-11-18
 
@@ -703,7 +725,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bootstrap install scripts (`scripts/install.sh`, `scripts/install.ps1`)
 - Embedded Go templates for Dynakube CR, OTel Collector config, and AWS config
 
-[Unreleased]: https://github.com/dynatrace-oss/dtwiz/compare/v1.16.0...HEAD
+[Unreleased]: https://github.com/dynatrace-oss/dtwiz/compare/v1.17.0...HEAD
+[1.17.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.13.0...v1.14.0

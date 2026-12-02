@@ -32,17 +32,6 @@ The system SHALL discover every Dynatrace connection and every `da-gcp` monitori
 - **WHEN** discovery runs
 - **THEN** the returned error contains both underlying failures
 
-### Requirement: Service-account discovery tolerates a missing active project
-
-The system SHALL gather the service-account emails to clean up from two sources: those bound to a discovered connection, and the deterministic email for the active `gcloud` project (when one is available). Resolving the active `gcloud` project SHALL be best-effort during uninstall: if it fails, the system SHALL continue without service-account cleanup rather than aborting, since the Dynatrace-side resources can still be removed.
-
-#### Scenario: No active project skips service-account cleanup only
-
-- **GIVEN** `gcloud` reports no active project during uninstall
-- **WHEN** the uninstaller runs
-- **THEN** it still discovers and removes connections and monitoring configurations
-- **AND** it performs no service-account or project-IAM-binding deletions
-
 ### Requirement: Nothing-to-do short-circuit
 
 When no monitoring configurations and no connections are discovered, the system SHALL print that there is nothing to uninstall and return without prompting or mutating.
@@ -65,7 +54,7 @@ The system SHALL print a compact preview of what will be removed (the active pro
 
 ### Requirement: Best-effort deletion that continues past failures
 
-The system SHALL delete in order: monitoring configurations, then (when a project is active) per service account the Viewer binding removal and service-account deletion, then connections. A failed step SHALL print a warning and continue; all errors SHALL be collected and returned. "Not found" responses SHALL be treated as success.
+The system SHALL delete in order: monitoring configurations, then per service account the Viewer binding removal and service-account deletion, then connections. A failed step SHALL print a warning and continue; all errors SHALL be collected and returned. "Not found" responses SHALL be treated as success.
 
 #### Scenario: One failure does not strand the rest
 
@@ -85,7 +74,70 @@ The system SHALL delete in order: monitoring configurations, then (when a projec
 - **WHEN** the step completes
 - **THEN** the Dynatrace principal's impersonation binding on that service account is removed along with it
 
-### Requirement: Step count reflects discovered resources
+### Requirement: Uninstall requires an active account and project
+
+Unless `--dynatrace-only` is set, before discovering or deleting anything, the system SHALL run the shared GCP preflight checks (see `gcp-cli-preflight`). A missing `gcloud` account or project SHALL stop the uninstall with the matching guidance box and `dtwiz uninstall gcp` as the command to re-run, so Dynatrace and GCP resources are only removed separately when the user asks for it.
+
+#### Scenario: No active project stops uninstall
+
+- **GIVEN** a Dynatrace GCP connection and monitoring configuration exist and `gcloud` has no active project
+- **WHEN** the user runs `dtwiz uninstall gcp`
+- **THEN** the no-project guidance box is shown, explaining that the GCP service account and its project binding would otherwise stay behind
+- **AND** no connection, monitoring configuration, service account or binding is deleted
+
+#### Scenario: Not logged in stops uninstall
+
+- **GIVEN** `gcloud` has no active account
+- **WHEN** the user runs `dtwiz uninstall gcp`
+- **THEN** the not-logged-in guidance box is shown with `dtwiz uninstall gcp` as the command to re-run
+- **AND** nothing is deleted
+
+### Requirement: Dynatrace-only uninstall
+
+`dtwiz uninstall gcp` SHALL accept a `--dynatrace-only` flag for a project that was deleted or is no longer accessible. With it, the system SHALL NOT run or require `gcloud`. It SHALL discover, preview and delete only the Dynatrace monitoring configurations and connections, with the same confirmation, `--dry-run`, step numbering and best-effort semantics as the full uninstall.
+
+#### Scenario: Works without gcloud
+
+- **GIVEN** the `gcloud` CLI is not installed
+- **WHEN** the user runs `dtwiz uninstall gcp --dynatrace-only`
+- **THEN** no dependency error is shown and the Dynatrace resources are discovered
+
+#### Scenario: Deleted project, Dynatrace side removed
+
+- **GIVEN** a Dynatrace GCP connection bound to `dtwiz-gcp-abc@old-project.iam.gserviceaccount.com` and a monitoring configuration exist, and the GCP project `old-project` was deleted
+- **WHEN** the user runs `dtwiz uninstall gcp --dynatrace-only` and confirms
+- **THEN** the monitoring configuration and the connection are deleted
+- **AND** no `gcloud` command runs
+
+#### Scenario: Nothing to remove
+
+- **GIVEN** no Dynatrace GCP connection or monitoring configuration exists
+- **WHEN** the user runs `dtwiz uninstall gcp --dynatrace-only`
+- **THEN** it reports that there is nothing to uninstall and deletes nothing
+
+### Requirement: Dynatrace-only preview names the GCP resources left behind
+
+The `--dynatrace-only` preview SHALL warn that GCP resources are left in place and SHALL list the service-account emails bound to the discovered connections, so the user can remove them if the project still exists.
+
+#### Scenario: Preview names what stays behind
+
+- **GIVEN** a discovered connection is bound to `dtwiz-gcp-abc@old-project.iam.gserviceaccount.com`
+- **WHEN** the user runs `dtwiz uninstall gcp --dynatrace-only --dry-run`
+- **THEN** the preview warns that GCP resources are left in place and names that service account
+- **AND** lists only Dynatrace deletion steps
+- **AND** nothing is deleted
+
+### Requirement: Service-account discovery uses connections and the active project
+
+The system SHALL gather the service-account emails to clean up from two sources: those bound to a discovered connection, and the deterministic emails for the active `gcloud` project.
+
+#### Scenario: Connection-bound and deterministic emails combined
+
+- **GIVEN** a discovered connection carries a bound service-account email and `gcloud` has the active project `my-project`
+- **WHEN** the uninstaller gathers service accounts
+- **THEN** the bound email and the deterministic email for `my-project` are both scheduled for cleanup, without duplicates
+
+### Requirement: Deletion step total counts every discovered resource
 
 The system SHALL compute the total number of deletion steps as one per monitoring configuration, two per service account (project Viewer binding removal plus service-account deletion, only when a project is active), and one per connection, and each deletion SHALL be shown as one step line (`✓ <label>`, or `✗ <label>  failed`) as it completes.
 
@@ -94,9 +146,3 @@ The system SHALL compute the total number of deletion steps as one per monitorin
 - **GIVEN** 1 monitoring config, 1 service account, 1 connection, and an active project
 - **WHEN** the step count is computed
 - **THEN** it equals 4 (1 + 2 + 1)
-
-#### Scenario: Step total excludes service-account steps without a project
-
-- **GIVEN** 1 monitoring config and 1 connection are discovered but no `gcloud` project is active
-- **WHEN** the step count is computed
-- **THEN** it equals 2 (1 + 0 + 1)

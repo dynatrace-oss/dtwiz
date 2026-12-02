@@ -153,7 +153,7 @@ subordinate to the title.
 `dtwiz setup` SHALL display Kubernetes, AWS, Azure, and GCP as non-selectable greyed
 entries when they are not detected, grouped below the selectable options under a
 "Sign in to unlock:" label. Each unavailable entry SHALL show the exact CLI command
-a user must run to connect the provider and unlock the entry. Unavailable entries SHALL
+a user must run to connect the provider and unlock the entry. When unlocking takes more than one command, the entry SHALL show each command in backticks, so commands and prose are clearly separated. Unavailable entries SHALL
 NOT be numbered and SHALL NOT be selectable.
 
 #### Scenario: Kubernetes not detected
@@ -175,12 +175,34 @@ NOT be numbered and SHALL NOT be selectable.
 - **GIVEN** no Azure subscription is detected
 - **WHEN** `dtwiz setup` renders the menu
 - **THEN** a greyed, non-numbered Azure entry appears showing `az login`
+- **THEN** it is NOT included in the numbered selection list
 
 #### Scenario: GCP not detected
 
-- **GIVEN** no GCP project is detected
+- **GIVEN** no GCP project is detected and `gcloud` has no authenticated account
 - **WHEN** `dtwiz setup` renders the menu
 - **THEN** a greyed, non-numbered GCP entry appears showing `gcloud auth login`
+- **THEN** it is NOT included in the numbered selection list
+
+#### Scenario: GCP project configured but not signed in
+
+- **GIVEN** `gcloud` has an active project configured but no authenticated account
+- **WHEN** `dtwiz setup` renders the menu
+- **THEN** GCP is not offered as a selectable option
+- **THEN** a greyed, non-numbered GCP entry appears showing `gcloud auth login`
+
+#### Scenario: gcloud warnings are not mistaken for a signed-in account
+
+- **GIVEN** `gcloud` has no authenticated account and prints a warning while listing accounts
+- **WHEN** `dtwiz setup` renders the menu
+- **THEN** the greyed GCP entry shows `gcloud auth login`, not the project-selection hint
+
+#### Scenario: GCP authenticated without a project
+
+- **GIVEN** `gcloud` has an authenticated account but no active project
+- **WHEN** `dtwiz setup` renders the menu
+- **THEN** a greyed, non-numbered GCP entry appears showing `` `gcloud projects list`, then `gcloud config set project <PROJECT_ID>` ``
+- **THEN** it is NOT included in the numbered selection list
 
 #### Scenario: Provider already detected — no unavailable entry shown
 
