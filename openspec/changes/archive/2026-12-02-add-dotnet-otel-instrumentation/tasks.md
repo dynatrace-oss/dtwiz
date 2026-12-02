@@ -25,7 +25,7 @@ Scope: step 1 only (flag and detection). Steps 2-5 (prerequisites and plan, inst
 
 - [x] 4.1 Create `pkg/installer/otel/dotnet/projectfile.go`: statically read a project file (XML) for output type, SDK, `TargetFramework(s)`, `AssemblyName`, `SelfContained`, test-project markers, and classify legacy non-SDK files as .NET Framework; verify in `dotnet/projectfile_test.go` using the scenarios from the spec (web, console, worker, library, test project, multi-target, `net48`, self-contained, framework missing → unknown, malformed XML)
 - [x] 4.2 Create `pkg/installer/otel/dotnet/entrypoints.go`: discover services of a project (solution members, else bounded 5-level search, ignored directories skipped), name them (assembly name, else file name, project-relative path on collision); verify in `dotnet/entrypoints_test.go`: solution with library+test+two services, member outside the directory, unreadable solution fallback, name collision, library-only project reports no service
-- [ ] 4.3 Add debug logging for discovered projects, services and skipped candidates (`logger.Debug`); verify with `--debug` against the fixture projects in the test data
+- [x] 4.3 Add debug logging for discovered projects, services and skipped candidates (`logger.Debug`); verify with `--debug` against the fixture projects in the test data
 
 ## 5. Process detection
 
@@ -42,11 +42,12 @@ Scope: step 1 only (flag and detection). Steps 2-5 (prerequisites and plan, inst
 ## 7. Integration checks
 
 - [x] 7.1 Run `make test` and `make lint`; both pass
-- [ ] 7.2 On a real Windows machine, check whether the process listing returns a working directory for a running .NET app; record the result in design.md D4 and adjust 5.2 if it differs from the assumption that Windows association relies on the command line and executable path
-- [ ] 7.3 Manual run on macOS (and Windows if available) with `DTWIZ_DOTNET_OTEL=true dtwiz install otel` and `--dry-run` from a directory with a multi-project solution and one running `dotnet run` app: project listed with PID, services and frameworks shown, nothing changed on disk, flag off lists nothing
+- [x] 7.2 On a real Windows machine, check whether the process listing returns a working directory for a running .NET app; record the result in design.md D4 and adjust 5.2 if it differs from the assumption that Windows association relies on the command line and executable path. Result: no working directory on Windows, association by executable path works for `dotnet run` and multi-service solutions; `dotnet <App>.dll` and paths with spaces not verified
+- [x] 7.3 Manual run on macOS (and Windows if available) with `DTWIZ_DOTNET_OTEL=true dtwiz install otel` and `--dry-run` from a directory with a multi-project solution and one running `dotnet run` app: project listed with PID, services and frameworks shown, nothing changed on disk, flag off lists nothing. Result: verified on macOS and Windows
 - [x] 7.4 Run `openspec validate add-dotnet-otel-instrumentation --strict`; it passes
 
 ## Workflow follow-up
 
-- Write the detailed specs for steps 2-5 as separate changes after step 1 lands.
+- Steps 2 and 3 (prerequisites, plan, installation) are specified together in `add-dotnet-otel-plan-and-install`.
+- Write the detailed specs for steps 4 and 5 as separate changes after that.
 - Archive this change after review, keeping the `dotnet-otel-instrumentation` capability as the umbrella spec that later changes extend.
