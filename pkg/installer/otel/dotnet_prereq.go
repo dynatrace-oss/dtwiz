@@ -16,8 +16,15 @@ import (
 // instrumentation attaches to (its native profiler logs "Not supported .NET
 // version (lower than 10.0)" and the startup hook refuses to load on older
 // runtimes, in release 1.20.0). The services still start, uninstrumented, so
-// the check has to happen before launching. Revisit when upstream changes it.
+// the check has to happen before launching. The scheduled workflow
+// .github/workflows/dotnet-instrumentation-minimum.yml opens an issue when
+// upstream publishes a release newer than dotNetMinRuntimeReviewedRelease.
 const dotNetMinRuntimeMajor = 10
+
+// dotNetMinRuntimeReviewedRelease is the latest upstream release whose notes
+// were checked for a change of the minimum runtime. After reviewing a newer
+// release (and updating dotNetMinRuntimeMajor if needed), bump this tag.
+const dotNetMinRuntimeReviewedRelease = "v1.20.0"
 
 // dotNetDownloadURL is where users get .NET when it is missing.
 const dotNetDownloadURL = "https://dotnet.microsoft.com/download"

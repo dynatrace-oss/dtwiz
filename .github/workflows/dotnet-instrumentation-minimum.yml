@@ -1,0 +1,59 @@
+name: .NET instrumentation minimum
+
+# dtwiz installs the latest open-telemetry/opentelemetry-dotnet-instrumentation
+# release and refuses to launch services on a runtime below
+# MinRuntimeMajor. Upstream does not publish that minimum in a
+# machine-readable form, so this job only detects that a release newer than the
+# last reviewed one (MinRuntimeReviewedRelease) exists and opens an issue
+# asking a human to read its notes and bump the constant(s).
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: compare latest upstream release with last reviewed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Open or update tracking issue when upstream moved on
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: open-telemetry/opentelemetry-dotnet-instrumentation
+          FILE: pkg/installer/otel/dotnet/prereq.go
+        run: |
+          reviewed=$(sed -n 's/^const MinRuntimeReviewedRelease = "\(.*\)"$/\1/p' "$FILE")
+          minimum=$(sed -n 's/^const MinRuntimeMajor = \([0-9]*\)$/\1/p' "$FILE")
+          if [ -z "$reviewed" ] || [ -z "$minimum" ]; then
+            echo "::error::could not read MinRuntimeReviewedRelease / MinRuntimeMajor from $FILE"
+            exit 1
+          fi
+          latest=$(gh release view --repo "$UPSTREAM" --json tagName --jq .tagName)
+          echo "reviewed=$reviewed latest=$latest minimum=.NET $minimum"
+          if [ "$latest" = "$reviewed" ]; then
+            exit 0
+          fi
+
+          title="Review .NET instrumentation minimum runtime for $latest"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            echo "issue #$existing already open"
+            exit 0
+          fi
+          body="Upstream released [$latest](https://github.com/$UPSTREAM/releases/tag/$latest); dtwiz last reviewed $reviewed and requires .NET $minimum or newer.
+
+          Read the release notes since $reviewed for a changed minimum .NET runtime (the native profiler's \`Not supported .NET version\` check and the startup hook). Then in \`$FILE\`:
+
+          - update \`MinRuntimeMajor\` if the minimum changed (and the tests and docs that mention it);
+          - set \`MinRuntimeReviewedRelease\` to \`$latest\`."
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"

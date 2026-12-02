@@ -2,6 +2,9 @@ package otel
 
 import (
 	"errors"
+	"os"
+	"regexp"
+	"strconv"
 	"testing"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
@@ -151,5 +154,25 @@ func TestCheckDotNetPrerequisites_SetsTargetFrameworkForMultiTarget(t *testing.T
 	// Assert
 	if !res.Services[0].Instrumented || res.Services[0].Service.TargetFramework != "net10.0" {
 		t.Errorf("service = %+v, want instrumented with TargetFramework net10.0", res.Services[0])
+	}
+}
+
+// The scheduled workflow .github/workflows/dotnet-instrumentation-minimum.yml
+// reads both constants from dotnet_prereq.go with sed, so their declaration
+// format is a contract. This fails if a refactor would break the workflow.
+func TestDotNetMinRuntimeConstantsAreReadableByWorkflow(t *testing.T) {
+	src, err := os.ReadFile("dotnet_prereq.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !regexp.MustCompile(`(?m)^const dotNetMinRuntimeReviewedRelease = "` + regexp.QuoteMeta(dotNetMinRuntimeReviewedRelease) + `"$`).Match(src) {
+		t.Errorf("dotNetMinRuntimeReviewedRelease must be declared as a single-line string const")
+	}
+	if !regexp.MustCompile(`(?m)^const dotNetMinRuntimeMajor = ` + strconv.Itoa(dotNetMinRuntimeMajor) + `$`).Match(src) {
+		t.Errorf("dotNetMinRuntimeMajor must be declared as a single-line integer const")
+	}
+	if !regexp.MustCompile(`^v\d+\.\d+\.\d+$`).MatchString(dotNetMinRuntimeReviewedRelease) {
+		t.Errorf("dotNetMinRuntimeReviewedRelease = %q, want an upstream tag such as v1.20.0", dotNetMinRuntimeReviewedRelease)
 	}
 }
