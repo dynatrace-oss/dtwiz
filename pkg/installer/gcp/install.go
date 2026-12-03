@@ -129,7 +129,7 @@ func gcpPartialFailureHint(cfg gcpConfig, completedSteps map[int]bool) {
 	display.ColorWarning.Println("  Installation stopped. Resources created so far need to be cleaned up")
 	display.ColorWarning.Println("  (run `dtwiz uninstall gcp` to remove them all, or delete manually):")
 	if completedSteps[2] {
-		fmt.Printf("    • DT connection '%s': delete with: dtctl delete gcp connection --name %s\n",
+		fmt.Printf("    • DT connection '%s': delete with: dtctl delete gcp connection %q\n",
 			cfg.ConnectionName, cfg.ConnectionName)
 	}
 	if completedSteps[3] {
