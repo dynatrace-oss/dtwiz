@@ -8,7 +8,7 @@ What already exists and is reused:
 
 - The plan knows per service: `Instrumented`, `ServiceName`, `Build` (existing library, needs build, stale) and `LaunchCommand` (`dotnet <library>`); the plan holds `EnvVars` (activation plus exporter, without the service name) and `Project.RunningProcessIDs`.
 - `stopProcesses`, `StartManagedProcess` and `PrintProcessSummary` in `pkg/installer/otel`, and the injectable seams the Go plan uses (`goStopProcessesFn`, `goLaunchFn`, `goSummaryFn`).
-- The Go plan's credential filtering for the launched environment (`goServiceEnv`, `goSensitiveEnv`, `isDynatraceToken`).
+- The Go plan's credential filtering for the launched environment (`goServiceEnv`, `goSensitiveEnv`, `isDynatraceToken`). Because it is not Go-specific, it moves unchanged to the `environment` package as `environment.LaunchServiceEnv` (`sensitiveEnv`, `isDynatraceToken`) in `pkg/installer/otel/environment/launch.go`, shared by Go and .NET. Credential policy stays in one place. The move is a separate housekeeping commit from the .NET logic.
 
 Observed behavior of the other runtimes:
 
@@ -32,7 +32,6 @@ Observed on Windows (design D4 of `add-dotnet-otel-instrumentation`): `Win32_Pro
 - A `dtwiz install otel-dotnet` subcommand. The interactive flow with `--project` is enough, as for Go.
 - Restoring the previous process's environment or applying `launchSettings.json` profiles.
 - Uninstall (step 5), IIS, Windows services, .NET Framework, containers.
-- Moving existing code. The credential filter is reused from `golang_plan.go`; if sharing it needs a move, that is a separate housekeeping commit.
 
 ## Decisions
 
@@ -63,7 +62,7 @@ The command is the plan's `LaunchCommand` resolved to an absolute library path, 
 
 ### D5. Environment: dtwiz's, minus credentials, plus instrumentation
 
-`env = os.Environ() − credentials + plan.EnvVars + OTEL_SERVICE_NAME`, passed through `cmd.Env` only. The credential filter is the Go one (named sensitive variables and any value shaped like a Dynatrace token). The token is never needed because services send to the local collector, which holds the credentials; that refines the "pass the token via `cmd.Env` only" wording of the first plan, which predates the collector design. The preview keeps using the redacting formatter. *Not done, on purpose:* restoring the stopped process's environment (not readable on Windows; Python and Go do not either) and applying `launchSettings.json` (`dotnet <library>` ignores it, unlike `dotnet run`). The preview says so once when processes are stopped.
+`env = os.Environ() − credentials + plan.EnvVars + OTEL_SERVICE_NAME`, passed through `cmd.Env` only. The credential filter is the one shared with Go, `environment.LaunchServiceEnv` (named sensitive variables and any value shaped like a Dynatrace token). The token is never needed because services send to the local collector, which holds the credentials; that refines the "pass the token via `cmd.Env` only" wording of the first plan, which predates the collector design. The preview keeps using the redacting formatter. *Not done, on purpose:* restoring the stopped process's environment (not readable on Windows; Python and Go do not either) and applying `launchSettings.json` (`dotnet <library>` ignores it, unlike `dotnet run`). The preview says so once when processes are stopped.
 
 ### D6. Logs outside the project and outside the installation root
 

@@ -585,31 +585,6 @@ func TestExecute_StopsReplacedProcessesOnly(t *testing.T) {
 	}
 }
 
-func TestGoServiceEnv_NoTokensAndLocalCollector(t *testing.T) {
-	parent := []string{"PATH=/bin", "MY_CI_SECRET=dt0s16.abc.def", "DT_PLATFORM_TOKEN=dt0s16.secret", "DT_ACCESS_TOKEN=dt0c01.x",
-		"OTEL_EXPORTER_OTLP_HEADERS=Authorization=Api-Token%20abc", "OTEL_SERVICE_NAME=old"}
-	base := map[string]string{
-		"OTEL_SERVICE_NAME": "shop", "OTEL_EXPORTER_OTLP_ENDPOINT": testEndpoint,
-		"OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf", "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": "delta",
-	}
-	env := goServiceEnv(parent, base, "api")
-	joined := "\n" + strings.Join(env, "\n") + "\n"
-	for _, want := range []string{"\nOTEL_SERVICE_NAME=api\n", "\nOTEL_EXPORTER_OTLP_ENDPOINT=" + testEndpoint + "\n",
-		"\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\n", "\nOTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta\n", "\nPATH=/bin\n"} {
-		if !strings.Contains(joined, want) {
-			t.Fatalf("env should contain %q: %v", strings.TrimSpace(want), env)
-		}
-	}
-	for _, banned := range []string{"DT_PLATFORM_TOKEN", "DT_ACCESS_TOKEN", "OTEL_EXPORTER_OTLP_HEADERS", "dt0s16", "Api-Token"} {
-		if strings.Contains(joined, banned) {
-			t.Fatalf("env must not contain %q: %v", banned, env)
-		}
-	}
-	if base["OTEL_SERVICE_NAME"] != "shop" {
-		t.Fatal("goServiceEnv must not mutate the base map")
-	}
-}
-
 func TestExecute_LaunchedEnvironment(t *testing.T) {
 	h := newHarness(t)
 	t.Setenv("DT_PLATFORM_TOKEN", "dt0s16.secret")

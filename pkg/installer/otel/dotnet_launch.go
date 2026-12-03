@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/environment"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
 
@@ -103,7 +104,7 @@ func (p *DotnetInstrumentationPlan) launchServices() (procs []*ManagedProcess, f
 		if !s.Instrumented || s.BuildFailed {
 			continue
 		}
-		env := dotnetServiceEnv(parent, p.EnvVars, s.ServiceName)
+		env := environment.LaunchServiceEnv(parent, p.EnvVars, s.ServiceName)
 		env = withListenURL(env, s, usedPorts)
 		mp, err := dotnetLaunchFn(s, env, logDir)
 		if err != nil {
