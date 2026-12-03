@@ -59,8 +59,8 @@ type msbuildProject struct {
 
 var netFrameworkMoniker = regexp.MustCompile(`^net\d+$`)
 
-// ParseProjectFile reads a project file and classifies it.
-func ParseProjectFile(path string) (ProjectFile, error) {
+// parseProjectFile reads a project file and classifies it.
+func parseProjectFile(path string) (ProjectFile, error) {
 	doc, err := readMSBuildFile(path)
 	if err != nil {
 		return ProjectFile{}, err

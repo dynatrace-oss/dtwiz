@@ -1,4 +1,4 @@
-package dotnet_test
+package dotnet
 
 import (
 	"context"
@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 func TestDownload_WritesFile(t *testing.T) {
@@ -18,11 +16,11 @@ func TestDownload_WritesFile(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "a.zip")
 
 	// Act
-	err := dotnet.Download(context.Background(), srv.Client(), srv.URL, dest)
+	err := download(context.Background(), srv.Client(), srv.URL, dest)
 
 	// Assert
 	if err != nil {
-		t.Fatalf("Download() error = %v", err)
+		t.Fatalf("download() error = %v", err)
 	}
 	if got, _ := os.ReadFile(dest); string(got) != "zip-bytes" {
 		t.Errorf("file content = %q", got)
@@ -36,7 +34,7 @@ func TestDownload_HTTPErrorLeavesNoFile(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "a.zip")
 
 	// Act
-	err := dotnet.Download(context.Background(), srv.Client(), srv.URL, dest)
+	err := download(context.Background(), srv.Client(), srv.URL, dest)
 
 	// Assert
 	if err == nil {
@@ -57,7 +55,7 @@ func TestDownload_TruncatedResponseLeavesNoFile(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "a.zip")
 
 	// Act
-	err := dotnet.Download(context.Background(), srv.Client(), srv.URL, dest)
+	err := download(context.Background(), srv.Client(), srv.URL, dest)
 
 	// Assert
 	if err == nil {
@@ -77,7 +75,7 @@ func TestDownload_CancelledContextLeavesNoFile(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "a.zip")
 
 	// Act
-	err := dotnet.Download(ctx, srv.Client(), srv.URL, dest)
+	err := download(ctx, srv.Client(), srv.URL, dest)
 
 	// Assert
 	if err == nil {

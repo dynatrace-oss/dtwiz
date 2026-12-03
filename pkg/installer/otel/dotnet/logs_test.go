@@ -1,12 +1,10 @@
-package dotnet_test
+package dotnet
 
 import (
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 func TestLogDir_OutsideInstallationRoot(t *testing.T) {
@@ -15,7 +13,7 @@ func TestLogDir_OutsideInstallationRoot(t *testing.T) {
 	root := filepath.Join(home, ".opentelemetry", "dotnet")
 
 	// Act
-	dir := dotnet.LogDir(home)
+	dir := logDir(home)
 
 	// Assert
 	if dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) {
@@ -29,7 +27,7 @@ func TestLogDir_OutsideInstallationRoot(t *testing.T) {
 func TestOpenLog_TruncatesPreviousLog(t *testing.T) {
 	// Arrange
 	dir := filepath.Join(t.TempDir(), "logs")
-	f, path, err := dotnet.OpenLog(dir, "Order")
+	f, path, err := OpenLog(dir, "Order")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +35,7 @@ func TestOpenLog_TruncatesPreviousLog(t *testing.T) {
 	_ = f.Close()
 
 	// Act
-	f2, path2, err := dotnet.OpenLog(dir, "Order")
+	f2, path2, err := OpenLog(dir, "Order")
 
 	// Assert
 	if err != nil {
@@ -55,11 +53,11 @@ func TestLogPath_UnsafeServiceNameStaysInDirectory(t *testing.T) {
 	dir := t.TempDir()
 
 	// Act
-	got := dotnet.LogPath(dir, "../evil/App name")
+	got := logPath(dir, "../evil/App name")
 
 	// Assert
 	if filepath.Dir(got) != dir || !strings.HasSuffix(got, ".log") {
-		t.Errorf("LogPath = %q, want a .log file directly in %q", got, dir)
+		t.Errorf("logPath = %q, want a .log file directly in %q", got, dir)
 	}
 }
 
@@ -69,10 +67,10 @@ func TestInstrumentationLogDir_BelowServiceLogsAndOutsideInstallRoot(t *testing.
 	root := filepath.Join(home, ".opentelemetry", "dotnet")
 
 	// Act
-	got := dotnet.InstrumentationLogDir(dotnet.LogDir(home))
+	got := InstrumentationLogDir(logDir(home))
 
 	// Assert
-	if !strings.HasPrefix(got, dotnet.LogDir(home)+string(filepath.Separator)) || strings.HasPrefix(got, root+string(filepath.Separator)) {
-		t.Errorf("InstrumentationLogDir = %q, want below %q and outside %q", got, dotnet.LogDir(home), root)
+	if !strings.HasPrefix(got, logDir(home)+string(filepath.Separator)) || strings.HasPrefix(got, root+string(filepath.Separator)) {
+		t.Errorf("InstrumentationLogDir = %q, want below %q and outside %q", got, logDir(home), root)
 	}
 }

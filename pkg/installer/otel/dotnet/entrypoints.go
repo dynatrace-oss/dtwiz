@@ -34,8 +34,8 @@ type Service struct {
 	SelfContained   bool
 }
 
-// FrameworkLabel returns the target frameworks joined for display, or "unknown".
-func (s Service) FrameworkLabel() string {
+// frameworkLabel returns the target frameworks joined for display, or "unknown".
+func (s Service) frameworkLabel() string {
 	if len(s.Frameworks) == 0 {
 		return "unknown"
 	}
@@ -92,7 +92,7 @@ func DiscoverProjects(projectDir string, markers []string) Discovery {
 		switch {
 		case IsSolutionFile(m):
 			hasSolution = true
-			members, err := ReadSolutionMembers(filepath.Join(projectDir, m))
+			members, err := readSolutionMembers(filepath.Join(projectDir, m))
 			if err != nil {
 				logger.Debug("solution unreadable, searching for project files", "solution", m, "error", err)
 				needSearch = true
@@ -127,7 +127,7 @@ func DiscoverProjects(projectDir string, markers []string) Discovery {
 	var services []Service
 	var appHosts []string
 	for _, p := range paths {
-		pf, err := ParseProjectFile(p)
+		pf, err := parseProjectFile(p)
 		if err != nil {
 			logger.Debug("skipping unreadable project file", "project", p, "error", err)
 			continue

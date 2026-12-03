@@ -23,11 +23,11 @@ var sourceExtensions = map[string]bool{
 // those to the output). Ignored directories (bin, obj, packages, hidden ones)
 // are skipped. complete is false when the walk stopped at its file limit.
 func NewestSource(root string) (newest time.Time, complete bool) {
-	return NewestSourceWithin(root, maxSourceWalk)
+	return newestSourceWithin(root, maxSourceWalk)
 }
 
-// NewestSourceWithin is NewestSource with an explicit file limit.
-func NewestSourceWithin(root string, maxFiles int) (newest time.Time, complete bool) {
+// newestSourceWithin is NewestSource with an explicit file limit.
+func newestSourceWithin(root string, maxFiles int) (newest time.Time, complete bool) {
 	complete = true
 	seen := 0
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

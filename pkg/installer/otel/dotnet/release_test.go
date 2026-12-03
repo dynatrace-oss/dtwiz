@@ -1,4 +1,4 @@
-package dotnet_test
+package dotnet
 
 import (
 	"context"
@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 func TestLatestRelease_ParsesTagAndBuildsAssetURLs(t *testing.T) {
@@ -16,7 +14,7 @@ func TestLatestRelease_ParsesTagAndBuildsAssetURLs(t *testing.T) {
 		_, _ = w.Write([]byte(`{"tag_name":"v1.20.0"}`))
 	}))
 	defer srv.Close()
-	src := dotnet.Source{APIURL: srv.URL + "/api", DownloadBase: srv.URL + "/download"}
+	src := Source{APIURL: srv.URL + "/api", DownloadBase: srv.URL + "/download"}
 
 	// Act
 	rel, err := src.LatestRelease(context.Background(), srv.Client())
@@ -40,13 +38,13 @@ func TestLatestRelease_NotFound(t *testing.T) {
 	// Arrange
 	srv := httptest.NewServer(http.NotFoundHandler())
 	defer srv.Close()
-	src := dotnet.Source{APIURL: srv.URL, DownloadBase: srv.URL}
+	src := Source{APIURL: srv.URL, DownloadBase: srv.URL}
 
 	// Act
 	_, err := src.LatestRelease(context.Background(), srv.Client())
 
 	// Assert
-	if err == nil || errors.Is(err, dotnet.ErrRateLimited) {
+	if err == nil || errors.Is(err, errRateLimited) {
 		t.Errorf("error = %v, want a non-rate-limit error", err)
 	}
 }
@@ -58,14 +56,14 @@ func TestLatestRelease_RateLimitedWithoutFallback(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 	}))
 	defer srv.Close()
-	src := dotnet.Source{APIURL: srv.URL, DownloadBase: srv.URL}
+	src := Source{APIURL: srv.URL, DownloadBase: srv.URL}
 
 	// Act
 	_, err := src.LatestRelease(context.Background(), srv.Client())
 
 	// Assert
-	if !errors.Is(err, dotnet.ErrRateLimited) {
-		t.Errorf("error = %v, want ErrRateLimited", err)
+	if !errors.Is(err, errRateLimited) {
+		t.Errorf("error = %v, want errRateLimited", err)
 	}
 }
 
@@ -78,7 +76,7 @@ func TestLatestRelease_RateLimitedFallsBackToRedirect(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	src := dotnet.Source{APIURL: srv.URL + "/api", LatestURL: srv.URL + "/latest", DownloadBase: srv.URL}
+	src := Source{APIURL: srv.URL + "/api", LatestURL: srv.URL + "/latest", DownloadBase: srv.URL}
 
 	// Act
 	rel, err := src.LatestRelease(context.Background(), srv.Client())
@@ -97,7 +95,7 @@ func TestLatestRelease_NetworkFailure(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL
 	srv.Close()
-	src := dotnet.Source{APIURL: url, DownloadBase: url}
+	src := Source{APIURL: url, DownloadBase: url}
 
 	// Act
 	_, err := src.LatestRelease(context.Background(), http.DefaultClient)

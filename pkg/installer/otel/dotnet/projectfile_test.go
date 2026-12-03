@@ -1,12 +1,10 @@
-package dotnet_test
+package dotnet
 
 import (
 	"fmt"
 	"path/filepath"
 	"reflect"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 func TestParseProjectFile(t *testing.T) {
@@ -46,7 +44,7 @@ func TestParseProjectFile(t *testing.T) {
 			path := writeFile(t, t.TempDir(), "App.csproj", tt.content)
 
 			// Act
-			got, err := dotnet.ParseProjectFile(path)
+			got, err := parseProjectFile(path)
 
 			// Assert
 			if err != nil {
@@ -69,7 +67,7 @@ func TestParseProjectFile_MalformedXML(t *testing.T) {
 	path := writeFile(t, t.TempDir(), "Bad.csproj", "<Project><PropertyGroup>")
 
 	// Act
-	_, err := dotnet.ParseProjectFile(path)
+	_, err := parseProjectFile(path)
 
 	// Assert
 	if err == nil {
@@ -168,11 +166,11 @@ func TestParseProjectFile_SharedBuildProperties(t *testing.T) {
 			}
 
 			// Act
-			got, err := dotnet.ParseProjectFile(filepath.Join(root, "src", "App", "App.csproj"))
+			got, err := parseProjectFile(filepath.Join(root, "src", "App", "App.csproj"))
 
 			// Assert
 			if err != nil {
-				t.Fatalf("ParseProjectFile() error = %v", err)
+				t.Fatalf("parseProjectFile() error = %v", err)
 			}
 			if !reflect.DeepEqual(got.Frameworks, tt.wantFrameworks) {
 				t.Errorf("Frameworks = %v, want %v", got.Frameworks, tt.wantFrameworks)
@@ -191,7 +189,7 @@ func TestParseProjectFile_SharedOutputTypeMakesServices(t *testing.T) {
 	path := writeFile(t, root, "App/App.csproj", `<Project Sdk="Microsoft.NET.Sdk"/>`)
 
 	// Act
-	got, err := dotnet.ParseProjectFile(path)
+	got, err := parseProjectFile(path)
 
 	// Assert
 	if err != nil || !got.IsService {

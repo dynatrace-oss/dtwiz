@@ -15,15 +15,15 @@ import (
 	"strings"
 )
 
-// ProjectFileExtensions lists the project file extensions that identify a .NET project.
-var ProjectFileExtensions = []string{".csproj", ".fsproj", ".vbproj"}
+// projectFileExtensions lists the project file extensions that identify a .NET project.
+var projectFileExtensions = []string{".csproj", ".fsproj", ".vbproj"}
 
-// SolutionFileExtensions lists the solution file extensions.
-var SolutionFileExtensions = []string{".sln", ".slnx"}
+// solutionFileExtensions lists the solution file extensions.
+var solutionFileExtensions = []string{".sln", ".slnx"}
 
-// ErrSolutionUnreadable is returned when a solution file cannot be read or parsed,
+// errSolutionUnreadable is returned when a solution file cannot be read or parsed,
 // as opposed to a readable solution that lists no projects.
-var ErrSolutionUnreadable = errors.New("solution file unreadable")
+var errSolutionUnreadable = errors.New("solution file unreadable")
 
 // slnProjectLine matches `Project("{type}") = "Name", "rel\path.csproj", "{guid}"`.
 var slnProjectLine = regexp.MustCompile(`(?m)^\s*Project\("[^"]*"\)\s*=\s*"[^"]*"\s*,\s*"([^"]+)"`)
@@ -32,10 +32,10 @@ var slnProjectLine = regexp.MustCompile(`(?m)^\s*Project\("[^"]*"\)\s*=\s*"[^"]*
 const utf8BOM = "\ufeff"
 
 // IsSolutionFile reports whether name has a solution file extension.
-func IsSolutionFile(name string) bool { return hasAnySuffix(name, SolutionFileExtensions) }
+func IsSolutionFile(name string) bool { return hasAnySuffix(name, solutionFileExtensions) }
 
 // IsProjectFile reports whether name has a project file extension.
-func IsProjectFile(name string) bool { return hasAnySuffix(name, ProjectFileExtensions) }
+func IsProjectFile(name string) bool { return hasAnySuffix(name, projectFileExtensions) }
 
 func hasAnySuffix(name string, suffixes []string) bool {
 	lower := strings.ToLower(name)
@@ -47,15 +47,15 @@ func hasAnySuffix(name string, suffixes []string) bool {
 	return false
 }
 
-// ReadSolutionMembers returns the absolute paths of the project files listed in
+// readSolutionMembers returns the absolute paths of the project files listed in
 // a .sln or .slnx file. Windows-style separators are normalized, and members
 // that lie outside the solution's directory are dropped. A solution that cannot
-// be read or parsed yields ErrSolutionUnreadable; a readable solution without
+// be read or parsed yields errSolutionUnreadable; a readable solution without
 // projects yields an empty slice and no error.
-func ReadSolutionMembers(solutionPath string) ([]string, error) {
+func readSolutionMembers(solutionPath string) ([]string, error) {
 	data, err := os.ReadFile(solutionPath)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrSolutionUnreadable, err)
+		return nil, fmt.Errorf("%w: %v", errSolutionUnreadable, err)
 	}
 
 	var rawPaths []string
@@ -65,7 +65,7 @@ func ReadSolutionMembers(solutionPath string) ([]string, error) {
 		rawPaths, err = slnProjectPaths(data)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrSolutionUnreadable, err)
+		return nil, fmt.Errorf("%w: %v", errSolutionUnreadable, err)
 	}
 
 	solutionDir := filepath.Dir(solutionPath)
@@ -75,7 +75,7 @@ func ReadSolutionMembers(solutionPath string) ([]string, error) {
 			continue // solution folders, web sites, shared projects
 		}
 		full := filepath.Clean(filepath.Join(solutionDir, filepath.FromSlash(strings.ReplaceAll(raw, `\`, "/"))))
-		if !IsWithin(solutionDir, full) {
+		if !isWithin(solutionDir, full) {
 			continue
 		}
 		members = append(members, full)
@@ -132,8 +132,8 @@ func slnxProjectPaths(data []byte) ([]string, error) {
 	return paths, nil
 }
 
-// IsWithin reports whether path equals dir or lies below it.
-func IsWithin(dir, path string) bool {
+// isWithin reports whether path equals dir or lies below it.
+func isWithin(dir, path string) bool {
 	rel, err := filepath.Rel(dir, path)
 	if err != nil {
 		return false

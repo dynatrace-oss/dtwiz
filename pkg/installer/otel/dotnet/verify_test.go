@@ -24,8 +24,8 @@ func TestVerifyChecksum(t *testing.T) {
 	}{
 		{"match", func() string { return checksumLine("payload", name) + "deadbeef  other.zip\n" }, nil},
 		{"mismatch", func() string { return checksumLine("different", name) }, ErrChecksumMismatch},
-		{"entry missing", func() string { return checksumLine("payload", "other.zip") }, ErrChecksumMissing},
-		{"empty file", func() string { return "" }, ErrChecksumMissing},
+		{"entry missing", func() string { return checksumLine("payload", "other.zip") }, errChecksumMissing},
+		{"empty file", func() string { return "" }, errChecksumMissing},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -36,11 +36,11 @@ func TestVerifyChecksum(t *testing.T) {
 			}
 
 			// Act
-			err := VerifyChecksum(path, name, tt.checksums())
+			err := verifyChecksum(path, name, tt.checksums())
 
 			// Assert
 			if !errors.Is(err, tt.wantErr) {
-				t.Errorf("VerifyChecksum() error = %v, want %v", err, tt.wantErr)
+				t.Errorf("verifyChecksum() error = %v, want %v", err, tt.wantErr)
 			}
 		})
 	}
@@ -151,8 +151,8 @@ func TestAttestationVerify_FailureIsFinal(t *testing.T) {
 			err := a.Verify("a.zip", "v1.20.0")
 
 			// Assert
-			if !errors.Is(err, ErrAttestationFailed) {
-				t.Errorf("Verify() error = %v, want ErrAttestationFailed", err)
+			if !errors.Is(err, errAttestationFailed) {
+				t.Errorf("Verify() error = %v, want errAttestationFailed", err)
 			}
 		})
 	}
