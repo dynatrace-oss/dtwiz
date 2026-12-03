@@ -1,14 +1,13 @@
-package dotnet_test
+package dotnet
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 func checksumLine(content, name string) string {
@@ -24,17 +23,20 @@ func TestVerifyChecksum(t *testing.T) {
 		wantErr   error
 	}{
 		{"match", func() string { return checksumLine("payload", name) + "deadbeef  other.zip\n" }, nil},
-		{"mismatch", func() string { return checksumLine("different", name) }, dotnet.ErrChecksumMismatch},
-		{"entry missing", func() string { return checksumLine("payload", "other.zip") }, dotnet.ErrChecksumMissing},
-		{"empty file", func() string { return "" }, dotnet.ErrChecksumMissing},
+		{"mismatch", func() string { return checksumLine("different", name) }, ErrChecksumMismatch},
+		{"entry missing", func() string { return checksumLine("payload", "other.zip") }, ErrChecksumMissing},
+		{"empty file", func() string { return "" }, ErrChecksumMissing},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			path := writeFile(t, t.TempDir(), name, "payload")
+			path := filepath.Join(t.TempDir(), name)
+			if err := os.WriteFile(path, []byte("payload"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 
 			// Act
-			err := dotnet.VerifyChecksum(path, name, tt.checksums())
+			err := VerifyChecksum(path, name, tt.checksums())
 
 			// Assert
 			if !errors.Is(err, tt.wantErr) {
@@ -49,11 +51,11 @@ func TestParseChecksums_IgnoresMalformedLines(t *testing.T) {
 	text := "ABC123  a.zip\nnot a checksum line\n\nff *b.zip\n"
 
 	// Act
-	got := dotnet.ParseChecksums(text)
+	got := parseChecksums(text)
 
 	// Assert
 	if got["a.zip"] != "abc123" || got["b.zip"] != "ff" || len(got) != 2 {
-		t.Errorf("ParseChecksums() = %v", got)
+		t.Errorf("parseChecksums() = %v", got)
 	}
 }
 
@@ -61,7 +63,7 @@ type ghCalls struct {
 	calls []string
 }
 
-func (g *ghCalls) run(failOn string, authErr error) dotnet.CommandRunner {
+func (g *ghCalls) run(failOn string, authErr error) CommandRunner {
 	return func(name string, args ...string) (string, error) {
 		line := strings.Join(args, " ")
 		g.calls = append(g.calls, line)
@@ -87,7 +89,7 @@ func lookPath(found bool) func(string) (string, error) {
 func TestAttestationVerify_GhMissingIsSilent(t *testing.T) {
 	// Arrange
 	g := &ghCalls{}
-	a := dotnet.Attestation{LookPath: lookPath(false), Run: g.run("", nil)}
+	a := Attestation{LookPath: lookPath(false), Run: g.run("", nil)}
 
 	// Act
 	err := a.Verify(filepath.Join(t.TempDir(), "a.zip"), "v1.20.0")
@@ -101,7 +103,7 @@ func TestAttestationVerify_GhMissingIsSilent(t *testing.T) {
 func TestAttestationVerify_NotSignedInIsSilent(t *testing.T) {
 	// Arrange
 	g := &ghCalls{}
-	a := dotnet.Attestation{LookPath: lookPath(true), Run: g.run("", errors.New("not logged in"))}
+	a := Attestation{LookPath: lookPath(true), Run: g.run("", errors.New("not logged in"))}
 
 	// Act
 	err := a.Verify("a.zip", "v1.20.0")
@@ -118,7 +120,7 @@ func TestAttestationVerify_NotSignedInIsSilent(t *testing.T) {
 func TestAttestationVerify_RunsBothChecks(t *testing.T) {
 	// Arrange
 	g := &ghCalls{}
-	a := dotnet.Attestation{LookPath: lookPath(true), Run: g.run("", nil)}
+	a := Attestation{LookPath: lookPath(true), Run: g.run("", nil)}
 
 	// Act
 	err := a.Verify("a.zip", "v1.20.0")
@@ -143,13 +145,13 @@ func TestAttestationVerify_FailureIsFinal(t *testing.T) {
 		t.Run(failOn, func(t *testing.T) {
 			// Arrange
 			g := &ghCalls{}
-			a := dotnet.Attestation{LookPath: lookPath(true), Run: g.run(failOn, nil)}
+			a := Attestation{LookPath: lookPath(true), Run: g.run(failOn, nil)}
 
 			// Act
 			err := a.Verify("a.zip", "v1.20.0")
 
 			// Assert
-			if !errors.Is(err, dotnet.ErrAttestationFailed) {
+			if !errors.Is(err, ErrAttestationFailed) {
 				t.Errorf("Verify() error = %v, want ErrAttestationFailed", err)
 			}
 		})

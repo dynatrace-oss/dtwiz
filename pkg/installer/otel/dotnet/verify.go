@@ -22,9 +22,9 @@ var (
 	ErrAttestationFailed = errors.New("release attestation verification failed")
 )
 
-// ParseChecksums reads `sha256sum` style lines ("<hex>  <name>") into a map
+// parseChecksums reads `sha256sum` style lines ("<hex>  <name>") into a map
 // from file name to lowercase hex digest.
-func ParseChecksums(text string) map[string]string {
+func parseChecksums(text string) map[string]string {
 	sums := make(map[string]string)
 	for _, line := range strings.Split(text, "\n") {
 		fields := strings.Fields(line)
@@ -40,7 +40,7 @@ func ParseChecksums(text string) map[string]string {
 // name in the checksum file text. It fails with ErrChecksumMissing when there
 // is no entry and with ErrChecksumMismatch on a different digest.
 func VerifyChecksum(path, name, checksums string) error {
-	want, ok := ParseChecksums(checksums)[name]
+	want, ok := parseChecksums(checksums)[name]
 	if !ok {
 		return fmt.Errorf("%w: %s", ErrChecksumMissing, name)
 	}
