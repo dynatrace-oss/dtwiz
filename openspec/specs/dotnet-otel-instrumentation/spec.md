@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the overall behavior of automatic OpenTelemetry instrumentation for .NET applications in dtwiz: how it is gated, delivered in steps, installed, activated and which targets it covers. Project detection (step 1) is specified in `dotnet-project-detection`; later steps get their own detailed specs.
+Define the overall behavior of automatic OpenTelemetry instrumentation for .NET applications in dtwiz: how it is gated, installed, activated and which targets it covers. Project detection is specified in `dotnet-project-detection`, launch in `dotnet-instrumentation-launch` and removal in `dotnet-otel-uninstall`.
 
 ## Requirements
 
