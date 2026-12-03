@@ -99,7 +99,7 @@ func azurePartialFailureHint(cfg azureConfig, completedSteps map[int]bool) {
 	display.ColorWarning.Println("  Installation stopped. Resources created so far need to be cleaned up")
 	display.ColorWarning.Println("  (run `dtwiz uninstall azure` to remove them all, or delete manually):")
 	if completedSteps[1] {
-		fmt.Printf("    • DT connection '%s': delete with: dtctl delete azure connection --name %s\n",
+		fmt.Printf("    • DT connection '%s': delete with: dtctl delete azure connection %q\n",
 			cfg.ConnectionName, cfg.ConnectionName)
 	}
 	if completedSteps[2] {

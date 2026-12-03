@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `dtwiz setup` and `dtwiz analyze` no longer report a logged-out `gcloud` as signed in. A `gcloud` warning was read as the account name, so `setup` suggested selecting a project instead of `gcloud auth login`; and a logged-out user with a project configured was offered GCP setup. GCP now counts as available only with an active account and project.
+- When `dtwiz install azure` or `install gcp` stops partway, the cleanup hint for the Dynatrace connection now reads `dtctl delete <azure|gcp> connection "<name>"`. It suggested a `--name` flag that `dtctl` does not have, so the printed command failed.
 
 ## [1.17.0] - 2026-11-30
 

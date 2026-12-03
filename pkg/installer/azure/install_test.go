@@ -584,8 +584,8 @@ func TestAzureStep5FailsAllCleanupHints(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error from step 5, got nil")
 	}
-	if !strings.Contains(out, "dtctl delete azure connection") {
-		t.Errorf("expected DT connection cleanup hint; got:\n%s", out)
+	if !strings.Contains(out, `dtctl delete azure connection "`) {
+		t.Errorf("expected DT connection cleanup hint with positional name; got:\n%s", out)
 	}
 	if !strings.Contains(out, "az ad app delete") {
 		t.Errorf("expected App Registration cleanup hint; got:\n%s", out)
