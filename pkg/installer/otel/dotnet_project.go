@@ -3,6 +3,8 @@ package otel
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
@@ -84,9 +86,52 @@ func detectDotNetRuntimeProjects(roots []string) []detectedProject {
 // dotNetServices returns the services of a detected .NET project. When the
 // project came from --project (no markers recorded) the directory is inspected.
 func dotNetServices(proj ScannedProject) []dotnet.Service {
+	return dotNetDiscovery(proj).Services
+}
+
+// dotNetDiscovery returns the services and Aspire AppHosts of a detected project.
+func dotNetDiscovery(proj ScannedProject) dotnet.Discovery {
 	markers := proj.Markers
 	if len(markers) == 0 {
 		markers = dotNetMarkersIn(proj.Path)
 	}
-	return dotnet.DiscoverServices(filepath.Clean(proj.Path), markers)
+	return dotnet.DiscoverProjects(filepath.Clean(proj.Path), markers)
+}
+
+// dotNetProjectNote summarizes the target frameworks of a detected project for
+// the project list, and says so when none of its services can be instrumented
+// automatically, whatever the machine has installed. It reads project files
+// only; the installed runtimes are checked later, in the plan.
+func dotNetProjectNote(proj ScannedProject) string {
+	services := dotNetServices(proj)
+	if len(services) == 0 {
+		return ""
+	}
+	var frameworks []string
+	seen := map[string]bool{}
+	instrumentable := false
+	for _, s := range services {
+		for _, f := range s.Frameworks {
+			if !seen[f] {
+				seen[f] = true
+				frameworks = append(frameworks, f)
+			}
+		}
+		if s.UnsupportedReason() != "" {
+			continue
+		}
+		majors := dotnet.ModernMajors(s)
+		// A service with an unreadable framework is not ruled out here.
+		if len(majors) == 0 || len(dotnet.SupportedMajors(majors)) > 0 {
+			instrumentable = true
+		}
+	}
+	note := "frameworks: unknown"
+	if len(frameworks) > 0 {
+		note = "frameworks: " + strings.Join(frameworks, ", ")
+	}
+	if !instrumentable {
+		note += "; not instrumented automatically, needs .NET " + strconv.Itoa(dotnet.MinRuntimeMajor) + " or newer"
+	}
+	return note
 }

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -577,7 +576,7 @@ func (p *GoInstrumentationPlan) launchServices() error {
 		case goMethodClientOnly:
 			clientOnly = append(clientOnly, s)
 		}
-		env := goServiceEnv(os.Environ(), p.EnvVars, s.Name)
+		env := environment.LaunchServiceEnv(os.Environ(), p.EnvVars, s.Name)
 		mp, err := goLaunchFn(s, s.moduleDir(p.Project.Path), env)
 		if err != nil {
 			fmt.Printf("  Failed to start %s: %v\n", s.Name, err)
@@ -619,35 +618,6 @@ func (p *GoInstrumentationPlan) launchServices() error {
 	fmt.Println()
 	fmt.Println("  Waiting for traffic — send requests to your services to generate traces and metrics.")
 	return nil
-}
-
-// goSensitiveEnv lists environment variables never passed to launched services.
-var goSensitiveEnv = map[string]bool{
-	"DT_ACCESS_TOKEN": true, "DT_PLATFORM_TOKEN": true, "DT_API_TOKEN": true,
-	"OTEL_EXPORTER_OTLP_HEADERS": true, "OTEL_EXPORTER_OTLP_TRACES_HEADERS": true,
-	"OTEL_EXPORTER_OTLP_METRICS_HEADERS": true, "OTEL_EXPORTER_OTLP_LOGS_HEADERS": true,
-}
-
-// isDynatraceToken reports values shaped like Dynatrace API (dt0c01.) or
-// platform (dt0s16.) tokens, whatever the variable is called.
-func isDynatraceToken(value string) bool {
-	return strings.HasPrefix(value, "dt0c01.") || strings.HasPrefix(value, "dt0s16.")
-}
-
-// goServiceEnv returns the environment of a launched service: the parent
-// environment without Dynatrace credentials, plus the OTEL_* variables.
-func goServiceEnv(parent []string, base map[string]string, serviceName string) []string {
-	vars := maps.Clone(base)
-	vars["OTEL_SERVICE_NAME"] = serviceName
-	env := make([]string, 0, len(parent)+len(vars))
-	for _, kv := range parent {
-		key, value, _ := strings.Cut(kv, "=")
-		if goSensitiveEnv[strings.ToUpper(key)] || isDynatraceToken(value) {
-			continue
-		}
-		env = append(env, kv)
-	}
-	return append(env, environment.FormatEnvVars(vars)...)
 }
 
 // launchGoService starts one built service from its absolute path.

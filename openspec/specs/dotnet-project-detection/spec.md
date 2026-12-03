@@ -91,7 +91,7 @@ When the user passes `--project <path>` and the directory contains a solution or
 
 ### Requirement: Service discovery from project files
 
-For a selected .NET project the system SHALL find every runnable service: a project whose output is an executable, a web application or a worker service. Projects listed in a solution file are used when the solution lists them and they lie inside the project directory; otherwise project files are searched up to 5 directory levels below the project directory. Libraries, test projects and projects in ignored directories SHALL NOT be services.
+For a selected .NET project the system SHALL find every runnable service: a project whose output is an executable, a web application or a worker service. Projects listed in a solution file are used when the solution lists them and they lie inside the project directory; otherwise project files are searched up to 5 directory levels below the project directory. Libraries, test projects, mobile client apps, Aspire AppHosts and projects in ignored directories SHALL NOT be services.
 
 #### Scenario: Web application
 
@@ -116,6 +116,24 @@ For a selected .NET project the system SHALL find every runnable service: a proj
 - **GIVEN** a solution with a class library and a test project
 - **WHEN** services are discovered
 - **THEN** neither is found as a service
+
+#### Scenario: Executable test project
+
+- **GIVEN** a project with an executable output type that references a test framework package (for example `xunit.v3`) but not `Microsoft.NET.Test.Sdk`
+- **WHEN** services are discovered
+- **THEN** it is not found as a service
+
+#### Scenario: Mobile client app
+
+- **GIVEN** a project that uses MAUI or targets `net*-android`, `net*-ios` or `net*-maccatalyst`
+- **WHEN** services are discovered
+- **THEN** it is not found as a service
+
+#### Scenario: Aspire AppHost
+
+- **GIVEN** a project that references `Aspire.Hosting.AppHost`
+- **WHEN** services are discovered
+- **THEN** it is not found as a service
 
 #### Scenario: Solution file written on another operating system
 
@@ -368,3 +386,19 @@ When the flag is on, a .NET project SHALL be listed in the project selection tog
 - **WHEN** the step-1 outcome is shown
 - **THEN** the running process keeps running
 - **AND** no file is created or changed
+
+### Requirement: Project list shows target frameworks
+
+The project selection SHALL show the target frameworks of a listed .NET project, read from its project files without checking installed runtimes, and SHALL say when none of its services can be instrumented automatically (.NET Framework, self-contained, or only frameworks below the supported minimum). A project whose framework cannot be read SHALL NOT be marked as unsupported.
+
+#### Scenario: Framework below the minimum
+
+- **GIVEN** a detected project whose only service targets `net8.0`
+- **WHEN** the project selection is shown
+- **THEN** its line shows `net8.0` and that it is not instrumented automatically and needs .NET 10 or newer
+
+#### Scenario: Unreadable framework
+
+- **GIVEN** a detected project whose framework cannot be read
+- **WHEN** the project selection is shown
+- **THEN** its line shows the framework as unknown and no not-supported marker

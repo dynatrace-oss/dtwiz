@@ -1,9 +1,11 @@
 package otel
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
@@ -300,5 +302,60 @@ func TestActiveManualLanguages_DotNetOfferedOnlyWhileFlagOff(t *testing.T) {
 				t.Errorf(".NET in manual languages = %v, want %v", found, tt.want)
 			}
 		})
+	}
+}
+
+func TestDotNetProjectNote_Frameworks(t *testing.T) {
+	const web = `<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>%s</TargetFramework></PropertyGroup></Project>`
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"supported", map[string]string{"Api/Api.csproj": fmt.Sprintf(web, "net10.0")},
+			"frameworks: net10.0"},
+		{"below minimum", map[string]string{"Api/Api.csproj": fmt.Sprintf(web, "net8.0")},
+			"frameworks: net8.0; not instrumented automatically, needs .NET 10 or newer"},
+		{"one supported service keeps the project usable", map[string]string{
+			"Api/Api.csproj": fmt.Sprintf(web, "net8.0"), "Web/Web.csproj": fmt.Sprintf(web, "net10.0")},
+			"frameworks: net8.0, net10.0"},
+		{"unknown framework is not ruled out", map[string]string{
+			"Api/Api.csproj": `<Project Sdk="Microsoft.NET.Sdk.Web"/>`},
+			"frameworks: unknown"},
+		{"framework application", map[string]string{"Legacy/Legacy.csproj": dotNetExe48},
+			"frameworks: net48; not instrumented automatically, needs .NET 10 or newer"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			for rel, content := range tt.files {
+				writeDotNetFile(t, dir, rel, content)
+			}
+
+			// Act
+			got := dotNetProjectNote(ScannedProject{Path: dir})
+
+			// Assert
+			if got != tt.want {
+				t.Errorf("dotNetProjectNote() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPrintProjectList_DotNetShowsFrameworks(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	writeDotNetFile(t, dir, "Api/Api.csproj", `<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>`)
+	projects := []detectedProject{{ScannedProject: ScannedProject{Path: dir}, Runtime: dotNetRuntimeName}}
+
+	// Act
+	out := captureAll(t, func() { printProjectList(projects) })
+
+	// Assert
+	want := "(frameworks: net8.0; not instrumented automatically, needs .NET 10 or newer)"
+	if !strings.Contains(out, want) {
+		t.Errorf("project list missing %q:\n%s", want, out)
 	}
 }
