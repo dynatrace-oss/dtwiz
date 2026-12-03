@@ -45,9 +45,11 @@ func (p *DotnetInstrumentationPlan) buildServices(ctx context.Context) error {
 				return ctx.Err()
 			}
 			s.BuildFailed = true
+			logger.Debug("dotnet build failed", "service", s.Name, "error", err)
 			reportDotnetBuildFailure(err)
 			continue
 		}
+		logger.Debug("dotnet build succeeded", "service", s.Name, "library", lib)
 		s.Build = dotnet.BuildInfo{Library: lib, Existing: true}
 		s.LaunchCommand = dotnetLaunchCommand(p.Project.Path, lib, s.Service)
 	}

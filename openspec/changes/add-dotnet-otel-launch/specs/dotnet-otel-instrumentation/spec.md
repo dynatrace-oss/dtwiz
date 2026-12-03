@@ -1,3 +1,5 @@
+# Spec Delta
+
 ## ADDED Requirements
 
 ### Requirement: Delivery in steps
@@ -39,5 +41,6 @@ The system SHALL instrument framework-dependent applications on a modern .NET ve
 ## REMOVED Requirements
 
 ### Requirement: Delivery in steps behind the flag
+
 **Reason**: Replaced by `Delivery in steps`, whose scenarios describe the behavior after launching ships.
 **Migration**: See `Delivery in steps` in the ADDED requirements of this change.

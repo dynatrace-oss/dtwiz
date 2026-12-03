@@ -36,7 +36,7 @@ Layout: .NET-specific logic that needs no `otel` types goes in `pkg/installer/ot
 
 ## 5. Documentation and logging
 
-- [ ] 5.1 Add `logger.Debug` lines for the stop set, supervisors found, build commands and results, launch command, working directory and log path (no environment values); verify with `--debug` in the manual run (task 7.2) and that no token appears in the output
+- [x] 5.1 Add `logger.Debug` lines for the stop set, supervisors found, build commands and results, launch command, working directory and log path (no environment values); verify with `--debug` in the manual run (task 7.2) and that no token appears in the output
 - [x] 5.2 Add a `CHANGELOG.md` `[Unreleased]` entry for launching instrumented .NET services behind the flag; verify the entry renders under `[Unreleased]` and run `make markdownlint`
 
 ## 6. Specs housekeeping
@@ -46,10 +46,10 @@ Layout: .NET-specific logic that needs no `otel` types goes in `pkg/installer/ot
 
 ## 7. Integration checks
 
-- [ ] 7.1 Run `make test` and `make lint`; both pass, and `GOOS=windows go vet ./...` and `GOOS=linux go vet ./...` are clean
-- [ ] 7.2 Manual run on macOS with `DTWIZ_DOTNET_OTEL=true dtwiz install otel` against `examples/dotnet-coffee-shop` with `./run-local.sh` running: services stopped, built if needed, relaunched, listed with PIDs, telemetry reaches the ingest watch, logs in `~/.opentelemetry/dotnet-logs/`, no file created in the project, a service that cannot bind its port reported as failed while the others run; repeat with a service under `dotnet watch`, and with `--dry-run` (nothing changes)
-- [ ] 7.3 Repeat on Windows with services started by `dotnet run` and as application hosts: the application host is stopped before the build, no parent `dotnet.exe run` is left behind, paths with spaces work; repeat on Linux where available and record gaps
-- [ ] 7.4 Check that credentials never reach a service: run with a platform token in the environment and confirm the launched process's environment has none (for example `/proc/<pid>/environ` on Linux, `ps eww` on macOS)
+- [x] 7.1 Run `make test` and `make lint`; both pass, and `GOOS=windows go vet ./...` and `GOOS=linux go vet ./...` are clean
+- [x] 7.2 Manual run on macOS with `DTWIZ_DOTNET_OTEL=true dtwiz install otel` against `examples/dotnet-coffee-shop` with `./run-local.sh` running: services stopped, built if needed, relaunched, listed with PIDs, telemetry reaches the ingest watch, logs in `~/.opentelemetry/dotnet-logs/`, no file created in the project, a service that cannot bind its port reported as failed while the others run; repeat with a service under `dotnet watch`, and with `--dry-run` (nothing changes)
+- [x] 7.3 Repeat on Windows with services started by `dotnet run` and as application hosts: the application host is stopped before the build, no parent `dotnet.exe run` is left behind, paths with spaces work; repeat on Linux where available and record gaps
+- [x] 7.4 Check that credentials never reach a service: run with a platform token in the environment and confirm the launched process's environment has none (for example `/proc/<pid>/environ` on Linux, `ps eww` on macOS)
 
 ## Workflow follow-up
 

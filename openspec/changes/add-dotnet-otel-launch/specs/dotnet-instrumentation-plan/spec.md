@@ -1,3 +1,5 @@
+# Spec Delta
+
 ## ADDED Requirements
 
 ### Requirement: Supported .NET version
@@ -228,9 +230,11 @@ A service SHALL be built only when it has no usable built library or when its so
 ## REMOVED Requirements
 
 ### Requirement: Outcome until launching ships
+
 **Reason**: Replaced by `Outcome of executing the plan`, whose scenarios describe the behavior after launching ships.
 **Migration**: See `Outcome of executing the plan` in the ADDED requirements of this change.
 
 ### Requirement: Walkthrough link in the outcome
+
 **Reason**: Replaced by `Walkthrough link for manual steps`, whose scenarios describe the behavior after launching ships.
 **Migration**: See `Walkthrough link for manual steps` in the ADDED requirements of this change.
