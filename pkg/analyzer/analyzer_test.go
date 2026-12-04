@@ -1,31 +1,29 @@
-package analyzer_test
+package analyzer
 
 import (
 	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/analyzer"
 )
 
 func TestAnalyzeSystem_BasicFields(t *testing.T) {
-	info, err := analyzer.AnalyzeSystem()
+	info, err := AnalyzeSystem()
 	if err != nil {
 		t.Fatalf("AnalyzeSystem() returned error: %v", err)
 	}
 
 	switch runtime.GOOS {
 	case "linux":
-		if info.Platform != analyzer.PlatformLinux {
-			t.Errorf("expected platform %q, got %q", analyzer.PlatformLinux, info.Platform)
+		if info.Platform != PlatformLinux {
+			t.Errorf("expected platform %q, got %q", PlatformLinux, info.Platform)
 		}
 	case "darwin":
-		if info.Platform != analyzer.PlatformDarwin {
-			t.Errorf("expected platform %q, got %q", analyzer.PlatformDarwin, info.Platform)
+		if info.Platform != PlatformDarwin {
+			t.Errorf("expected platform %q, got %q", PlatformDarwin, info.Platform)
 		}
 	case "windows":
-		if info.Platform != analyzer.PlatformWindows {
-			t.Errorf("expected platform %q, got %q", analyzer.PlatformWindows, info.Platform)
+		if info.Platform != PlatformWindows {
+			t.Errorf("expected platform %q, got %q", PlatformWindows, info.Platform)
 		}
 	}
 	if info.Arch != runtime.GOARCH {
@@ -39,19 +37,19 @@ func TestAnalyzeSystem_BasicFields(t *testing.T) {
 func TestSystemInfoSummary_WithDetectedCloudAndRuntimeSignals(t *testing.T) {
 	t.Parallel()
 
-	info := &analyzer.SystemInfo{
+	info := &SystemInfo{
 		Hostname:         "host-1",
-		Platform:         analyzer.PlatformLinux,
+		Platform:         PlatformLinux,
 		Arch:             "amd64",
-		ContainerRuntime: analyzer.ContainerRuntimeDocker,
-		Orchestrator:     analyzer.OrchestratorKubernetes,
-		Docker: &analyzer.DockerInfo{
+		ContainerRuntime: ContainerRuntimeDocker,
+		Orchestrator:     OrchestratorKubernetes,
+		Docker: &DockerInfo{
 			Available:             true,
 			ServerVersion:         "27.0.0",
 			Variant:               "Docker Desktop",
 			RunningContainerCount: 3,
 		},
-		Kubernetes: &analyzer.KubernetesInfo{
+		Kubernetes: &KubernetesInfo{
 			Available:    true,
 			Distribution: "EKS Bottlerocket",
 			Context:      "prod",
@@ -60,21 +58,21 @@ func TestSystemInfoSummary_WithDetectedCloudAndRuntimeSignals(t *testing.T) {
 		OtelCollector:   true,
 		OtelBinaryPath:  "/opt/otelcol",
 		OneAgentRunning: true,
-		AWS: &analyzer.AWSInfo{
+		AWS: &AWSInfo{
 			Available: true,
 			AccountID: "111111111111",
 			Region:    "eu-west-1",
-			Services:  []analyzer.AWSService{{Name: "Lambda", Count: 2}, {Name: "RDS", Count: 1}},
+			Services:  []AWSService{{Name: "Lambda", Count: 2}, {Name: "RDS", Count: 1}},
 		},
-		Azure: &analyzer.AzureInfo{
+		Azure: &AzureInfo{
 			Available:      true,
 			SubscriptionID: "sub-123",
-			Services:       []analyzer.AzureService{{Name: "VMs", Count: 5}},
+			Services:       []AzureService{{Name: "VMs", Count: 5}},
 		},
-		GCP: &analyzer.GCPInfo{
+		GCP: &GCPInfo{
 			Available: true,
 			ProjectID: "project-123",
-			Services:  []analyzer.GCPService{{Name: "Cloud Run", Count: 6}},
+			Services:  []GCPService{{Name: "Cloud Run", Count: 6}},
 		},
 		Services: []string{"nginx", "redis"},
 	}
@@ -103,11 +101,11 @@ func TestSystemInfoSummary_WithDetectedCloudAndRuntimeSignals(t *testing.T) {
 func TestSystemInfoSummary_WithMissingClouds(t *testing.T) {
 	t.Parallel()
 
-	info := &analyzer.SystemInfo{
+	info := &SystemInfo{
 		Hostname: "host-2",
-		Platform: analyzer.PlatformDarwin,
+		Platform: PlatformDarwin,
 		Arch:     "arm64",
-		GCP:      &analyzer.GCPInfo{Authenticated: true},
+		GCP:      &GCPInfo{Authenticated: true},
 	}
 
 	summary := info.Summary()
@@ -129,13 +127,13 @@ func TestSystemInfoCloudDetected(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		info      analyzer.SystemInfo
+		info      SystemInfo
 		wantAzure bool
 		wantGCP   bool
 	}{
 		{name: "nil clouds"},
-		{name: "available clouds", info: analyzer.SystemInfo{Azure: &analyzer.AzureInfo{Available: true}, GCP: &analyzer.GCPInfo{Available: true}}, wantAzure: true, wantGCP: true},
-		{name: "configured but unavailable", info: analyzer.SystemInfo{Azure: &analyzer.AzureInfo{}, GCP: &analyzer.GCPInfo{}}, wantAzure: false, wantGCP: false},
+		{name: "available clouds", info: SystemInfo{Azure: &AzureInfo{Available: true}, GCP: &GCPInfo{Available: true}}, wantAzure: true, wantGCP: true},
+		{name: "configured but unavailable", info: SystemInfo{Azure: &AzureInfo{}, GCP: &GCPInfo{}}, wantAzure: false, wantGCP: false},
 	}
 
 	for _, tt := range tests {

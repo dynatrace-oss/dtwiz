@@ -1,4 +1,4 @@
-package recommender_test
+package recommender
 
 import (
 	"strings"
@@ -8,7 +8,6 @@ import (
 
 	"github.com/dynatrace-oss/dtwiz/pkg/analyzer"
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
-	"github.com/dynatrace-oss/dtwiz/pkg/recommender"
 )
 
 func TestGenerateRecommendations_OneAgentAlreadyRunning(t *testing.T) {
@@ -16,12 +15,12 @@ func TestGenerateRecommendations_OneAgentAlreadyRunning(t *testing.T) {
 		Platform:        analyzer.PlatformLinux,
 		OneAgentRunning: true,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	if len(recs) < 2 {
 		t.Fatalf("expected at least 2 recommendations (already-installed + otel), got %d", len(recs))
 	}
-	if recs[0].Method != recommender.MethodAlreadyInstalled {
-		t.Errorf("expected first method %q, got %q", recommender.MethodAlreadyInstalled, recs[0].Method)
+	if recs[0].Method != MethodAlreadyInstalled {
+		t.Errorf("expected first method %q, got %q", MethodAlreadyInstalled, recs[0].Method)
 	}
 	if !recs[0].Done {
 		t.Error("expected Done=true for already-installed recommendation")
@@ -29,7 +28,7 @@ func TestGenerateRecommendations_OneAgentAlreadyRunning(t *testing.T) {
 	// OTel should still be recommended alongside OneAgent.
 	foundOtel := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodOtelCollector {
+		if r.Method == MethodOtelCollector {
 			foundOtel = true
 		}
 	}
@@ -45,9 +44,9 @@ func TestGenerateRecommendations_OneAgentRunning_NoOneAgentRec(t *testing.T) {
 		Orchestrator:     analyzer.OrchestratorNone,
 		OneAgentRunning:  true,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	for _, r := range recs {
-		if r.Method == recommender.MethodOneAgent {
+		if r.Method == MethodOneAgent {
 			t.Error("should not recommend OneAgent install when OneAgent is already running")
 		}
 	}
@@ -62,14 +61,14 @@ func TestGenerateRecommendations_Kubernetes(t *testing.T) {
 			Distribution: analyzer.DistroGKE,
 		},
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	if len(recs) == 0 {
 		t.Fatal("expected at least one recommendation")
 	}
 	// OTel is always first; kubernetes should appear in the list.
 	found := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodKubernetes {
+		if r.Method == MethodKubernetes {
 			found = true
 		}
 	}
@@ -86,10 +85,10 @@ func TestGenerateRecommendations_DockerOnly(t *testing.T) {
 		Docker:           &analyzer.DockerInfo{Available: true},
 		Orchestrator:     analyzer.OrchestratorNone,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	found := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodDocker {
+		if r.Method == MethodDocker {
 			found = true
 		}
 	}
@@ -106,9 +105,9 @@ func TestGenerateRecommendations_DockerHiddenWithoutExperimental(t *testing.T) {
 		Docker:           &analyzer.DockerInfo{Available: true},
 		Orchestrator:     analyzer.OrchestratorNone,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	for _, r := range recs {
-		if r.Method == recommender.MethodDocker {
+		if r.Method == MethodDocker {
 			t.Error("docker recommendation should not appear without --experimental")
 		}
 	}
@@ -120,10 +119,10 @@ func TestGenerateRecommendations_BareMetal(t *testing.T) {
 		ContainerRuntime: analyzer.ContainerRuntimeNone,
 		Orchestrator:     analyzer.OrchestratorNone,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	found := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodOneAgent {
+		if r.Method == MethodOneAgent {
 			found = true
 		}
 	}
@@ -138,17 +137,17 @@ func TestGenerateRecommendations_macOS(t *testing.T) {
 		ContainerRuntime: analyzer.ContainerRuntimeNone,
 		Orchestrator:     analyzer.OrchestratorNone,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	// macOS platform limitations are shown inline in the system analysis, not as a recommendation.
 	for _, r := range recs {
-		if r.Method == recommender.MethodNotSupported {
+		if r.Method == MethodNotSupported {
 			t.Error("macOS not-supported entry should not appear in recommendations")
 		}
 	}
 }
 
 func TestFormatRecommendations_Empty(t *testing.T) {
-	result := recommender.FormatRecommendations(nil)
+	result := FormatRecommendations(nil)
 	if result == "" {
 		t.Error("FormatRecommendations(nil) should not return empty string")
 	}
@@ -160,8 +159,8 @@ func TestFormatRecommendations_AlwaysShowsDemoOption(t *testing.T) {
 		ContainerRuntime: analyzer.ContainerRuntimeNone,
 		Orchestrator:     analyzer.OrchestratorNone,
 	}
-	recs := recommender.GenerateRecommendations(system)
-	result := recommender.FormatRecommendations(recs)
+	recs := GenerateRecommendations(system)
+	result := FormatRecommendations(recs)
 	if !strings.Contains(result, "[d]") {
 		t.Error("FormatRecommendations should always include the [d] demo option regardless of feature flags")
 	}
@@ -173,8 +172,8 @@ func TestFormatRecommendations_NonEmpty(t *testing.T) {
 		ContainerRuntime: analyzer.ContainerRuntimeNone,
 		Orchestrator:     analyzer.OrchestratorNone,
 	}
-	recs := recommender.GenerateRecommendations(system)
-	result := recommender.FormatRecommendations(recs)
+	recs := GenerateRecommendations(system)
+	result := FormatRecommendations(recs)
 	if result == "" {
 		t.Error("FormatRecommendations should not return empty string for non-empty recs")
 	}
@@ -185,15 +184,15 @@ func TestFormatRecommendations_NumbersOnlyActionableRecommendations(t *testing.T
 	color.NoColor = true
 	t.Cleanup(func() { color.NoColor = origNoColor })
 
-	recs := []recommender.Recommendation{
-		{Method: recommender.MethodAlreadyInstalled, Title: "OneAgent already running", Done: true},
-		{Method: recommender.MethodOtelCollector, Title: "Install OpenTelemetry Collector"},
-		{Method: recommender.MethodDocker, Title: "Docker OneAgent", ComingSoon: true},
-		{Method: recommender.MethodNotSupported, Title: "Unsupported platform"},
-		{Method: recommender.MethodAWS, Title: "AWS cloud services"},
+	recs := []Recommendation{
+		{Method: MethodAlreadyInstalled, Title: "OneAgent already running", Done: true},
+		{Method: MethodOtelCollector, Title: "Install OpenTelemetry Collector"},
+		{Method: MethodDocker, Title: "Docker OneAgent", ComingSoon: true},
+		{Method: MethodNotSupported, Title: "Unsupported platform"},
+		{Method: MethodAWS, Title: "AWS cloud services"},
 	}
 
-	result := recommender.FormatRecommendations(recs)
+	result := FormatRecommendations(recs)
 	installLine := lineContaining(result, "Install OpenTelemetry Collector")
 	awsLine := lineContaining(result, "AWS cloud services")
 	doneLine := lineContaining(result, "OneAgent already running")
@@ -227,10 +226,10 @@ func TestGenerateRecommendations_OtelCollectorNotRunning(t *testing.T) {
 		Orchestrator:     analyzer.OrchestratorNone,
 		OtelCollector:    false,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	found := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodOtelCollector {
+		if r.Method == MethodOtelCollector {
 			found = true
 		}
 	}
@@ -247,14 +246,14 @@ func TestGenerateRecommendations_OtelCollectorRunning(t *testing.T) {
 		OtelCollector:    true,
 		OtelConfigPath:   "/etc/otel/config.yaml",
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	foundUpdate := false
 	foundInstall := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodOtelUpdate {
+		if r.Method == MethodOtelUpdate {
 			foundUpdate = true
 		}
-		if r.Method == recommender.MethodOtelCollector {
+		if r.Method == MethodOtelCollector {
 			foundInstall = true
 		}
 	}
@@ -276,10 +275,10 @@ func TestGenerateRecommendations_Azure(t *testing.T) {
 			SubscriptionID: "sub-123",
 		},
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	found := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodAzure {
+		if r.Method == MethodAzure {
 			found = true
 			if r.ComingSoon {
 				t.Error("expected ComingSoon=false for Azure recommendation")
@@ -305,13 +304,13 @@ func TestGenerateRecommendations_AzureConfigured(t *testing.T) {
 		},
 		AzureConfigured: true,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	foundUpdate := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodAzure {
+		if r.Method == MethodAzure {
 			t.Error("expected MethodAzureUpdate, not MethodAzure, when Azure is already configured")
 		}
-		if r.Method == recommender.MethodAzureUpdate {
+		if r.Method == MethodAzureUpdate {
 			foundUpdate = true
 			if r.Title != "Azure cloud services (update)" {
 				t.Errorf("expected title %q, got %q", "Azure cloud services (update)", r.Title)
@@ -333,10 +332,10 @@ func TestGenerateRecommendations_GCP(t *testing.T) {
 			ProjectID: "my-project",
 		},
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	found := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodGCP {
+		if r.Method == MethodGCP {
 			found = true
 			if r.ComingSoon {
 				t.Error("expected ComingSoon=false for GCP recommendation")
@@ -362,13 +361,13 @@ func TestGenerateRecommendations_GCPConfigured(t *testing.T) {
 		},
 		GCPConfigured: true,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	foundUpdate := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodGCP {
+		if r.Method == MethodGCP {
 			t.Error("expected MethodGCPUpdate, not MethodGCP, when GCP is already configured")
 		}
-		if r.Method == recommender.MethodGCPUpdate {
+		if r.Method == MethodGCPUpdate {
 			foundUpdate = true
 			if r.Title != "GCP cloud services (update)" {
 				t.Errorf("expected title %q, got %q", "GCP cloud services (update)", r.Title)
@@ -386,10 +385,10 @@ func TestGenerateRecommendations_macOSGetsOtel(t *testing.T) {
 		ContainerRuntime: analyzer.ContainerRuntimeNone,
 		Orchestrator:     analyzer.OrchestratorNone,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	found := false
 	for _, r := range recs {
-		if r.Method == recommender.MethodOtelCollector {
+		if r.Method == MethodOtelCollector {
 			found = true
 		}
 	}
@@ -404,19 +403,19 @@ func TestGenerateRecommendations_UnavailableEntriesPresent(t *testing.T) {
 		ContainerRuntime: analyzer.ContainerRuntimeNone,
 		Orchestrator:     analyzer.OrchestratorNone,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 
-	methods := map[recommender.IngestMethod]bool{}
+	methods := map[IngestMethod]bool{}
 	for _, r := range recs {
 		if r.Unavailable {
 			methods[r.Method] = true
 		}
 	}
-	for _, want := range []recommender.IngestMethod{
-		recommender.MethodKubernetes,
-		recommender.MethodAWS,
-		recommender.MethodAzure,
-		recommender.MethodGCP,
+	for _, want := range []IngestMethod{
+		MethodKubernetes,
+		MethodAWS,
+		MethodAzure,
+		MethodGCP,
 	} {
 		if !methods[want] {
 			t.Errorf("expected unavailable entry for %s", want)
@@ -452,12 +451,12 @@ func TestGenerateRecommendations_GCPUnlockCommand(t *testing.T) {
 			}
 
 			// Act
-			recs := recommender.GenerateRecommendations(system)
+			recs := GenerateRecommendations(system)
 
 			// Assert
-			var got *recommender.Recommendation
+			var got *Recommendation
 			for i := range recs {
-				if recs[i].Method == recommender.MethodGCP && recs[i].Unavailable {
+				if recs[i].Method == MethodGCP && recs[i].Unavailable {
 					got = &recs[i]
 				}
 			}
@@ -478,9 +477,9 @@ func TestGenerateRecommendations_DetectedProviderNotUnavailable(t *testing.T) {
 		Orchestrator:     analyzer.OrchestratorKubernetes,
 		Kubernetes:       &analyzer.KubernetesInfo{Available: true, Distribution: "GKE"},
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	for _, r := range recs {
-		if r.Method == recommender.MethodKubernetes && r.Unavailable {
+		if r.Method == MethodKubernetes && r.Unavailable {
 			t.Error("detected Kubernetes should not produce an unavailable entry")
 		}
 	}
@@ -497,9 +496,9 @@ func TestGenerateRecommendations_HostDetectionInfoContainsDots(t *testing.T) {
 			{Name: "Node.js", Path: "~/Code/dtwiz/package.json"},
 		},
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	for _, r := range recs {
-		if r.Method == recommender.MethodOtelCollector {
+		if r.Method == MethodOtelCollector {
 			if !strings.Contains(r.DetectionInfo, " · ") {
 				t.Errorf("DetectionInfo should use · as separator between host and techs: %q", r.DetectionInfo)
 			}
@@ -513,42 +512,42 @@ func TestGenerateRecommendations_HostDetectionInfoContainsDots(t *testing.T) {
 }
 
 func TestActionableItems_ExcludesDoneAndUnavailable(t *testing.T) {
-	recs := []recommender.Recommendation{
-		{Method: recommender.MethodAlreadyInstalled, Done: true},
-		{Method: recommender.MethodOtelCollector},
-		{Method: recommender.MethodKubernetes, Unavailable: true},
+	recs := []Recommendation{
+		{Method: MethodAlreadyInstalled, Done: true},
+		{Method: MethodOtelCollector},
+		{Method: MethodKubernetes, Unavailable: true},
 	}
-	actionable := recommender.ActionableItems(recs, false)
+	actionable := ActionableItems(recs, false)
 	if len(actionable) != 1 {
 		t.Errorf("expected 1 actionable item, got %d", len(actionable))
 	}
-	if actionable[0].Method != recommender.MethodOtelCollector {
+	if actionable[0].Method != MethodOtelCollector {
 		t.Errorf("expected MethodOtelCollector, got %s", actionable[0].Method)
 	}
 }
 
 func TestActionableItems_ExcludesExperimentalWithoutFlag(t *testing.T) {
-	recs := []recommender.Recommendation{
-		{Method: recommender.MethodOtelCollector},
-		{Method: recommender.MethodDocker},
+	recs := []Recommendation{
+		{Method: MethodOtelCollector},
+		{Method: MethodDocker},
 	}
-	actionable := recommender.ActionableItems(recs, false)
+	actionable := ActionableItems(recs, false)
 	for _, r := range actionable {
-		if r.Method == recommender.MethodDocker {
+		if r.Method == MethodDocker {
 			t.Error("Docker should be excluded when experimental=false")
 		}
 	}
 }
 
 func TestActionableItems_IncludesExperimentalWithFlag(t *testing.T) {
-	recs := []recommender.Recommendation{
-		{Method: recommender.MethodOtelCollector},
-		{Method: recommender.MethodDocker},
+	recs := []Recommendation{
+		{Method: MethodOtelCollector},
+		{Method: MethodDocker},
 	}
-	actionable := recommender.ActionableItems(recs, true)
+	actionable := ActionableItems(recs, true)
 	found := false
 	for _, r := range actionable {
-		if r.Method == recommender.MethodDocker {
+		if r.Method == MethodDocker {
 			found = true
 		}
 	}
@@ -562,12 +561,12 @@ func TestFormatSetupMenu_NumberedItemsAndUnavailableSection(t *testing.T) {
 	color.NoColor = true
 	t.Cleanup(func() { color.NoColor = origNoColor })
 
-	recs := []recommender.Recommendation{
-		{Method: recommender.MethodOtelCollector, Title: "OTel Collector", DetectionInfo: "myhost (macOS arm64)"},
-		{Method: recommender.MethodKubernetes, Title: "Kubernetes cluster", Unavailable: true, ShortTitle: "Kubernetes", UnlockCommand: "kubectl config use-context <name>"},
-		{Method: recommender.MethodAWS, Title: "AWS cloud services", Unavailable: true, ShortTitle: "AWS", UnlockCommand: "aws configure"},
+	recs := []Recommendation{
+		{Method: MethodOtelCollector, Title: "OTel Collector", DetectionInfo: "myhost (macOS arm64)"},
+		{Method: MethodKubernetes, Title: "Kubernetes cluster", Unavailable: true, ShortTitle: "Kubernetes", UnlockCommand: "kubectl config use-context <name>"},
+		{Method: MethodAWS, Title: "AWS cloud services", Unavailable: true, ShortTitle: "AWS", UnlockCommand: "aws configure"},
 	}
-	result := recommender.FormatSetupMenu(recs, false, false)
+	result := FormatSetupMenu(recs, false, false)
 
 	if !strings.Contains(result, "[1]") {
 		t.Error("expected numbered entry [1] in setup menu")
@@ -591,11 +590,11 @@ func TestFormatSetupMenu_DoneEntryShowsContext(t *testing.T) {
 	color.NoColor = true
 	t.Cleanup(func() { color.NoColor = origNoColor })
 
-	recs := []recommender.Recommendation{
-		{Method: recommender.MethodAlreadyInstalled, Title: "OneAgent running", Done: true, Description: "OneAgent is detected on this host."},
-		{Method: recommender.MethodOtelCollector, Title: "OTel Collector"},
+	recs := []Recommendation{
+		{Method: MethodAlreadyInstalled, Title: "OneAgent running", Done: true, Description: "OneAgent is detected on this host."},
+		{Method: MethodOtelCollector, Title: "OTel Collector"},
 	}
-	result := recommender.FormatSetupMenu(recs, false, false)
+	result := FormatSetupMenu(recs, false, false)
 
 	if !strings.Contains(result, "✓") {
 		t.Error("expected ✓ badge for done entry")
@@ -610,10 +609,10 @@ func TestFormatSetupMenu_NoUnavailableSectionWhenAllDetected(t *testing.T) {
 	color.NoColor = true
 	t.Cleanup(func() { color.NoColor = origNoColor })
 
-	recs := []recommender.Recommendation{
-		{Method: recommender.MethodOtelCollector, Title: "OTel Collector"},
+	recs := []Recommendation{
+		{Method: MethodOtelCollector, Title: "OTel Collector"},
 	}
-	result := recommender.FormatSetupMenu(recs, false, false)
+	result := FormatSetupMenu(recs, false, false)
 
 	if strings.Contains(result, "Sign in to unlock") {
 		t.Error("should not show 'Sign in to unlock' when there are no unavailable entries")
@@ -626,11 +625,11 @@ func TestFormatRecommendations_SkipsUnavailableInJSON(t *testing.T) {
 		ContainerRuntime: analyzer.ContainerRuntimeNone,
 		Orchestrator:     analyzer.OrchestratorNone,
 	}
-	recs := recommender.GenerateRecommendations(system)
+	recs := GenerateRecommendations(system)
 	for _, r := range recs {
 		if r.Unavailable {
 			// FormatRecommendations (text) must skip unavailable.
-			result := recommender.FormatRecommendations(recs)
+			result := FormatRecommendations(recs)
 			if strings.Contains(result, r.ShortTitle+" ") && strings.Contains(result, r.UnlockCommand) {
 				t.Errorf("FormatRecommendations should not render unavailable entry for %s", r.ShortTitle)
 			}
