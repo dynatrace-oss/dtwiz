@@ -1,4 +1,4 @@
-package dotnet_test
+package dotnet
 
 import (
 	"context"
@@ -8,14 +8,12 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
-func buildService(t *testing.T) dotnet.Service {
+func buildService(t *testing.T) Service {
 	t.Helper()
 	dir := t.TempDir()
-	return dotnet.Service{
+	return Service{
 		Name: "Order", AssemblyName: "Order", Dir: dir,
 		ProjectFile: filepath.Join(dir, "Order.csproj"), Frameworks: []string{"net8.0"},
 	}
@@ -36,7 +34,7 @@ func TestBuild_SuccessReturnsBuiltLibrary(t *testing.T) {
 	}
 
 	// Act
-	got, err := dotnet.Build(context.Background(), run, s, nil)
+	got, err := Build(context.Background(), run, s, nil)
 
 	// Assert
 	if err != nil {
@@ -66,10 +64,10 @@ func TestBuild_FailureKeepsOutputTail(t *testing.T) {
 	}
 
 	// Act
-	_, err := dotnet.Build(context.Background(), run, s, nil)
+	_, err := Build(context.Background(), run, s, nil)
 
 	// Assert
-	var be *dotnet.BuildError
+	var be *BuildError
 	if !errors.As(err, &be) {
 		t.Fatalf("error = %v, want *BuildError", err)
 	}
@@ -95,7 +93,7 @@ func TestBuild_ActivationVariablesNotPassed(t *testing.T) {
 	}
 
 	// Act
-	_, _ = dotnet.Build(context.Background(), run, s, env)
+	_, _ = Build(context.Background(), run, s, env)
 
 	// Assert
 	want := []string{"PATH=/bin", "HOME=/h"}
@@ -115,7 +113,7 @@ func TestBuild_CancelledContextReturnsPromptly(t *testing.T) {
 	}
 
 	// Act
-	_, err := dotnet.Build(ctx, run, s, nil)
+	_, err := Build(ctx, run, s, nil)
 
 	// Assert
 	if !errors.Is(err, context.Canceled) {
@@ -129,10 +127,10 @@ func TestBuild_NoLibraryProducedFails(t *testing.T) {
 	run := func(context.Context, string, []string, ...string) (string, error) { return "", nil }
 
 	// Act
-	got, err := dotnet.Build(context.Background(), run, s, nil)
+	got, err := Build(context.Background(), run, s, nil)
 
 	// Assert
-	var be *dotnet.BuildError
+	var be *BuildError
 	if !errors.As(err, &be) || got != "" {
 		t.Errorf("Build() = %q, %v, want a *BuildError and no library", got, err)
 	}
@@ -150,7 +148,7 @@ func TestBuild_UsesMSBuildTargetPath(t *testing.T) {
 	}
 
 	// Act
-	got, err := dotnet.Build(context.Background(), run, s, nil)
+	got, err := Build(context.Background(), run, s, nil)
 
 	// Assert
 	if err != nil || got != lib {
@@ -162,14 +160,14 @@ func TestBuild_FindsArtifactsOutput(t *testing.T) {
 	// Arrange
 	root := t.TempDir()
 	dir := filepath.Join(root, "src", "Order")
-	s := dotnet.Service{Name: "Order", AssemblyName: "Order", Dir: dir,
+	s := Service{Name: "Order", AssemblyName: "Order", Dir: dir,
 		ProjectFile: filepath.Join(dir, "Order.csproj"), Frameworks: []string{"net8.0"}}
 	lib := writeFile(t, root, "artifacts/bin/Order/debug/Order.dll", "")
 	writeFile(t, root, "artifacts/bin/Order/debug/Order.runtimeconfig.json", "{}")
 	run := func(context.Context, string, []string, ...string) (string, error) { return "", nil }
 
 	// Act
-	got, err := dotnet.Build(context.Background(), run, s, nil)
+	got, err := Build(context.Background(), run, s, nil)
 
 	// Assert
 	if err != nil || got != lib {
@@ -177,7 +175,7 @@ func TestBuild_FindsArtifactsOutput(t *testing.T) {
 	}
 }
 
-func multiTargetService(t *testing.T) dotnet.Service {
+func multiTargetService(t *testing.T) Service {
 	t.Helper()
 	s := buildService(t)
 	s.Frameworks = []string{"net8.0", "net10.0"}
@@ -200,7 +198,7 @@ func TestBuild_MultiTargetBuildsAndAsksForTheTargetFramework(t *testing.T) {
 	}
 
 	// Act
-	_, err := dotnet.Build(context.Background(), run, s, nil)
+	_, err := Build(context.Background(), run, s, nil)
 
 	// Assert
 	if err != nil {
@@ -229,7 +227,7 @@ func TestBuild_MultiTargetIgnoresNewerLibraryOfOtherFramework(t *testing.T) {
 	}
 
 	// Act
-	got, err := dotnet.Build(context.Background(), okRun, s, nil)
+	got, err := Build(context.Background(), okRun, s, nil)
 
 	// Assert
 	if err != nil || got != want {
@@ -241,7 +239,7 @@ func TestBuild_MultiTargetArtifactsOutputMatchesTargetFramework(t *testing.T) {
 	// Arrange
 	root := t.TempDir()
 	dir := filepath.Join(root, "src", "Order")
-	s := dotnet.Service{Name: "Order", AssemblyName: "Order", Dir: dir,
+	s := Service{Name: "Order", AssemblyName: "Order", Dir: dir,
 		ProjectFile: filepath.Join(dir, "Order.csproj"),
 		Frameworks:  []string{"net8.0", "net10.0"}, TargetFramework: "net10.0"}
 	writeFile(t, root, "artifacts/bin/Order/debug_net8.0/Order.dll", "")
@@ -261,7 +259,7 @@ func TestBuild_MultiTargetArtifactsOutputMatchesTargetFramework(t *testing.T) {
 	}
 
 	// Act
-	got, err := dotnet.Build(context.Background(), run, s, nil)
+	got, err := Build(context.Background(), run, s, nil)
 
 	// Assert
 	if err != nil || got != want {

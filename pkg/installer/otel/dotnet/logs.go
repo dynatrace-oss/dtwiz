@@ -15,11 +15,11 @@ func DefaultLogDir() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("determine home directory: %w", err)
 	}
-	return LogDir(home), nil
+	return logDir(home), nil
 }
 
-// LogDir is the log directory below the given home directory.
-func LogDir(home string) string {
+// logDir is the log directory below the given home directory.
+func logDir(home string) string {
 	return filepath.Join(home, ".opentelemetry", "dotnet-logs")
 }
 
@@ -32,8 +32,8 @@ func InstrumentationLogDir(logDir string) string {
 	return filepath.Join(logDir, "auto-instrumentation")
 }
 
-// LogPath is the log file of a service in dir.
-func LogPath(dir, service string) string {
+// logPath is the log file of a service in dir.
+func logPath(dir, service string) string {
 	return filepath.Join(dir, safeFileName(service)+".log")
 }
 
@@ -59,7 +59,7 @@ func OpenLog(dir, service string) (*os.File, string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, "", fmt.Errorf("create log directory %s: %w", dir, err)
 	}
-	path := LogPath(dir, service)
+	path := logPath(dir, service)
 	f, err := os.Create(path)
 	if err != nil {
 		return nil, "", fmt.Errorf("create log file %s: %w", path, err)

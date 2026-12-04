@@ -42,7 +42,7 @@ func StopSet(matched []int, all []Process) (services, supervisors []int) {
 
 // isSupervisor reports whether p is a `dotnet run` or `dotnet watch` process.
 func isSupervisor(p Process) bool {
-	fields := SplitCommandLine(p.Command)
+	fields := splitCommandLine(p.Command)
 	if len(fields) < 2 || executableStem(fields[0]) != "dotnet" {
 		return false
 	}

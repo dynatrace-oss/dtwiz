@@ -41,9 +41,9 @@ var activationEnvKeys = map[string]bool{
 	"OTEL_DOTNET_AUTO_HOME":    true,
 }
 
-// WithoutActivation returns env without the instrumentation activation
+// withoutActivation returns env without the instrumentation activation
 // variables.
-func WithoutActivation(env []string) []string {
+func withoutActivation(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {
 		key, _, _ := strings.Cut(kv, "=")
@@ -63,7 +63,7 @@ func Build(ctx context.Context, run BuildRunner, s Service, env []string) (libra
 	if s.TargetFramework != "" && len(s.Frameworks) > 1 {
 		args = append(args, "-f", s.TargetFramework)
 	}
-	out, err := run(ctx, s.Dir, WithoutActivation(env), args...)
+	out, err := run(ctx, s.Dir, withoutActivation(env), args...)
 	if err != nil {
 		return "", &BuildError{Service: s.Name, Output: tailLines(out, maxBuildOutputLines), Err: err}
 	}
@@ -101,7 +101,7 @@ func msbuildTargetPath(ctx context.Context, run BuildRunner, s Service, env []st
 	case len(s.Frameworks) > 1:
 		args = append(args, "-p:TargetFramework="+s.Frameworks[0])
 	}
-	out, err := run(ctx, s.Dir, WithoutActivation(env), args...)
+	out, err := run(ctx, s.Dir, withoutActivation(env), args...)
 	if err != nil {
 		return ""
 	}

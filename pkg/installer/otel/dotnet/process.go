@@ -49,7 +49,7 @@ func SelectProcesses(all []Process) []Process {
 }
 
 func isDotNetApplication(p Process) bool {
-	fields := SplitCommandLine(p.Command)
+	fields := splitCommandLine(p.Command)
 	if len(fields) == 0 {
 		return false
 	}
@@ -154,10 +154,10 @@ func isWindowsAbs(p string) bool {
 	return len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') || strings.HasPrefix(p, `\\`)
 }
 
-// SplitCommandLine splits a command line into whitespace-separated fields,
+// splitCommandLine splits a command line into whitespace-separated fields,
 // honouring double quotes around a field (Windows paths with spaces). Unquoted
 // Unix paths containing spaces cannot be split reliably.
-func SplitCommandLine(command string) []string {
+func splitCommandLine(command string) []string {
 	var fields []string
 	var cur strings.Builder
 	inQuotes := false
@@ -216,7 +216,7 @@ func processInDir(dir string, p Process) bool {
 		}
 		from = start + 1
 	}
-	if fields := SplitCommandLine(p.Command); len(fields) > 0 && wd != "" {
+	if fields := splitCommandLine(p.Command); len(fields) > 0 && wd != "" {
 		exe := fields[0]
 		if !filepath.IsAbs(exe) && !isWindowsAbs(exe) && strings.ContainsAny(exe, `/\`) {
 			resolved := normalizePath(filepath.Join(p.WorkingDirectory, filepath.FromSlash(strings.ReplaceAll(exe, `\`, "/"))))

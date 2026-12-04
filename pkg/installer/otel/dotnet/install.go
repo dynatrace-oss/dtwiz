@@ -66,10 +66,10 @@ func (in *Installer) Installed() (version string, ok bool) {
 	if err != nil {
 		return "", false
 	}
-	if ValidateLayout(in.Root, a) != nil {
+	if validateLayout(in.Root, a) != nil {
 		return "", false
 	}
-	v, err := InstalledVersion(in.Root)
+	v, err := installedVersion(in.Root)
 	if err != nil {
 		return "", false
 	}
@@ -118,13 +118,13 @@ func (in *Installer) Install(ctx context.Context) (Result, error) {
 	}
 
 	content := filepath.Join(staging, "content")
-	if err := Extract(zipPath, content); err != nil {
+	if err := extract(zipPath, content); err != nil {
 		return Result{}, in.classify(StageExtraction, err)
 	}
-	if err := ValidateLayout(content, archive); err != nil {
+	if err := validateLayout(content, archive); err != nil {
 		return Result{}, in.classify(StageLayoutValidation, err)
 	}
-	version, err := InstalledVersion(content)
+	version, err := installedVersion(content)
 	if err != nil {
 		return Result{}, in.classify(StageLayoutValidation, err)
 	}
@@ -138,14 +138,14 @@ func (in *Installer) Install(ctx context.Context) (Result, error) {
 func (in *Installer) fetchAndVerify(ctx context.Context, rel Release, archive Archive, zipPath string) error {
 	url := rel.AssetURL(archive.Name)
 	logger.Debug("downloading dotnet instrumentation", "url", url)
-	if err := Download(ctx, in.Client, url, zipPath); err != nil {
+	if err := download(ctx, in.Client, url, zipPath); err != nil {
 		return in.classify(StageDownload, err)
 	}
 	sums, err := fetchText(ctx, in.Client, rel.ChecksumsURL())
 	if err != nil {
 		return in.classify(StageDownload, err)
 	}
-	if err := VerifyChecksum(zipPath, archive.Name, sums); err != nil {
+	if err := verifyChecksum(zipPath, archive.Name, sums); err != nil {
 		return in.classify(StageVerification, err)
 	}
 	logger.Debug("dotnet instrumentation checksum verified", "archive", archive.Name)
@@ -183,7 +183,7 @@ func (in *Installer) classify(stage Stage, err error) error {
 	e := stageErr(stage, err)
 	var netErr net.Error
 	switch {
-	case errors.Is(err, ErrRateLimited):
+	case errors.Is(err, errRateLimited):
 		e.Hint = "GitHub rate-limited the request; try again later"
 	case errors.Is(err, fs.ErrPermission):
 		e.Hint = "check that you can write to " + filepath.Dir(in.Root)

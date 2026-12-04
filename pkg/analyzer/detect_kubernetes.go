@@ -86,7 +86,7 @@ func DetectKubernetes() *KubernetesInfo {
 		info.NodeCount = len(strings.Split(strings.TrimSpace(nodesOut), "\n"))
 	}
 
-	info.Distribution = ProbeK8sSubVariant(DetectK8sDistribution(ctx, cluster, serverURL, info.ServerVersion))
+	info.Distribution = probeK8sSubVariant(detectK8sDistribution(ctx, cluster, serverURL, info.ServerVersion), runCmdWithTimeout)
 	return info
 }
 
@@ -97,7 +97,7 @@ func DetectKubernetesIdentity() *KubernetesInfo {
 	info := &KubernetesInfo{}
 	ctx, cluster, serverURL := fetchKubeIdentity()
 	info.Context = ctx
-	info.Distribution = ProbeK8sSubVariant(DetectK8sDistribution(ctx, cluster, serverURL, ""))
+	info.Distribution = probeK8sSubVariant(detectK8sDistribution(ctx, cluster, serverURL, ""), runCmdWithTimeout)
 	return info
 }
 
@@ -114,9 +114,8 @@ func parseK8sServerVersion(out string) string {
 	return v.ServerVersion.GitVersion
 }
 
-// DetectK8sDistribution heuristically identifies the Kubernetes distribution.
-// It is exported for testing.
-func DetectK8sDistribution(kubeCtx, cluster, serverURL, serverVersion string) string {
+// detectK8sDistribution heuristically identifies the Kubernetes distribution.
+func detectK8sDistribution(kubeCtx, cluster, serverURL, serverVersion string) string {
 	ctxLower := strings.ToLower(kubeCtx)
 	clusterLower := strings.ToLower(cluster)
 	serverURLLower := strings.ToLower(serverURL)
@@ -159,12 +158,8 @@ func DetectK8sDistribution(kubeCtx, cluster, serverURL, serverVersion string) st
 
 type cmdRunner func(timeout time.Duration, cmd string, args ...string) (string, error)
 
-// ProbeK8sSubVariant runs conditional kubectl probes to refine the parent distribution.
+// probeK8sSubVariant runs conditional kubectl probes to refine the parent distribution.
 // On error or timeout the parent distro is returned unchanged.
-func ProbeK8sSubVariant(distro string) string {
-	return probeK8sSubVariant(distro, runCmdWithTimeout)
-}
-
 func probeK8sSubVariant(distro string, run cmdRunner) string {
 	switch distro {
 	case DistroGKE:
@@ -175,14 +170,14 @@ func probeK8sSubVariant(distro string, run cmdRunner) string {
 		if err != nil {
 			display.PrintWarning("GKE Autopilot probe", err)
 		}
-		return ClassifyK8sSubVariant(distro, output, err)
+		return classifyK8sSubVariant(distro, output, err)
 	case DistroEKS:
 		output, err := run(5*time.Second, "kubectl", "get", "nodes",
 			"-o", "jsonpath={.items[*].status.nodeInfo.osImage}")
 		if err != nil {
 			display.PrintWarning("EKS Bottlerocket probe", err)
 		}
-		return ClassifyK8sSubVariant(distro, output, err)
+		return classifyK8sSubVariant(distro, output, err)
 	case DistroKubernetes:
 		minikubeOut, minikubeErr := run(5*time.Second, "kubectl", "get", "nodes",
 			"-l", "minikube.k8s.io/name", "--no-headers", "-o", "name")
@@ -201,16 +196,15 @@ func probeK8sSubVariant(distro string, run cmdRunner) string {
 		if err != nil {
 			display.PrintWarning("TKGI namespace probe", err)
 		}
-		return ClassifyK8sSubVariant(distro, output, err)
+		return classifyK8sSubVariant(distro, output, err)
 	default:
 		return distro
 	}
 }
 
-// ClassifyK8sSubVariant applies sub-variant detection rules given the parent
+// classifyK8sSubVariant applies sub-variant detection rules given the parent
 // distro, kubectl output, and whether the kubectl call succeeded.
-// It is exported for testing.
-func ClassifyK8sSubVariant(distro, output string, err error) string {
+func classifyK8sSubVariant(distro, output string, err error) string {
 	if err != nil {
 		return distro
 	}

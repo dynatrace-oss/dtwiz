@@ -1,4 +1,4 @@
-package dotnet_test
+package dotnet
 
 import (
 	"archive/zip"
@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 func TestExtract_WritesFilesWithoutExecutableBits(t *testing.T) {
@@ -24,11 +22,11 @@ func TestExtract_WritesFilesWithoutExecutableBits(t *testing.T) {
 	dest := filepath.Join(dir, "out")
 
 	// Act
-	err := dotnet.Extract(archive, dest)
+	err := extract(archive, dest)
 
 	// Assert
 	if err != nil {
-		t.Fatalf("Extract() error = %v", err)
+		t.Fatalf("extract() error = %v", err)
 	}
 	got, _ := os.ReadFile(filepath.Join(dest, "net", "app.dll"))
 	if string(got) != "dll" {
@@ -59,11 +57,11 @@ func TestExtract_RejectsEntriesOutsideTarget(t *testing.T) {
 			dest := filepath.Join(root, "out", "content")
 
 			// Act
-			err := dotnet.Extract(archive, dest)
+			err := extract(archive, dest)
 
 			// Assert
-			if !errors.Is(err, dotnet.ErrUnsafeArchive) {
-				t.Fatalf("Extract() error = %v, want ErrUnsafeArchive", err)
+			if !errors.Is(err, errUnsafeArchive) {
+				t.Fatalf("extract() error = %v, want errUnsafeArchive", err)
 			}
 			if _, statErr := os.Stat(filepath.Join(root, "evil.txt")); statErr == nil {
 				t.Error("a file was written outside the target directory")
@@ -79,11 +77,11 @@ func TestExtract_RejectsSymlinkEntries(t *testing.T) {
 	buildZip(t, archive, zipEntry{Name: "link", Content: "/etc/passwd", Mode: os.ModeSymlink | 0o777})
 
 	// Act
-	err := dotnet.Extract(archive, filepath.Join(root, "out"))
+	err := extract(archive, filepath.Join(root, "out"))
 
 	// Assert
-	if !errors.Is(err, dotnet.ErrUnsafeArchive) {
-		t.Errorf("Extract() error = %v, want ErrUnsafeArchive", err)
+	if !errors.Is(err, errUnsafeArchive) {
+		t.Errorf("extract() error = %v, want errUnsafeArchive", err)
 	}
 }
 
@@ -95,7 +93,7 @@ func TestExtract_RejectsOversizedArchive(t *testing.T) {
 	zw := zip.NewWriter(&buf)
 	w, _ := zw.CreateHeader(&zip.FileHeader{Name: "big.bin", Method: zip.Deflate})
 	chunk := []byte(strings.Repeat("\x00", 1<<20))
-	for i := int64(0); i <= dotnet.MaxExtractedSize>>20; i++ {
+	for i := int64(0); i <= maxExtractedSize>>20; i++ {
 		_, _ = w.Write(chunk)
 	}
 	_ = zw.Close()
@@ -105,11 +103,11 @@ func TestExtract_RejectsOversizedArchive(t *testing.T) {
 	dest := filepath.Join(root, "out")
 
 	// Act
-	err := dotnet.Extract(archive, dest)
+	err := extract(archive, dest)
 
 	// Assert
-	if !errors.Is(err, dotnet.ErrUnsafeArchive) {
-		t.Errorf("Extract() error = %v, want ErrUnsafeArchive", err)
+	if !errors.Is(err, errUnsafeArchive) {
+		t.Errorf("extract() error = %v, want errUnsafeArchive", err)
 	}
 }
 
@@ -119,7 +117,7 @@ func TestExtract_NotAZip(t *testing.T) {
 	archive := writeFile(t, root, "a.zip", "not a zip")
 
 	// Act
-	err := dotnet.Extract(archive, filepath.Join(root, "out"))
+	err := extract(archive, filepath.Join(root, "out"))
 
 	// Assert
 	if err == nil {

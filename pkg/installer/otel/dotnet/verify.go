@@ -14,17 +14,17 @@ import (
 
 // Verification failures.
 var (
-	// ErrChecksumMissing marks a checksum file without an entry for the archive.
-	ErrChecksumMissing = errors.New("no checksum published for the archive")
+	// errChecksumMissing marks a checksum file without an entry for the archive.
+	errChecksumMissing = errors.New("no checksum published for the archive")
 	// ErrChecksumMismatch marks an archive that does not match its checksum.
 	ErrChecksumMismatch = errors.New("archive does not match the published checksum")
-	// ErrAttestationFailed marks a failed release or attestation check.
-	ErrAttestationFailed = errors.New("release attestation verification failed")
+	// errAttestationFailed marks a failed release or attestation check.
+	errAttestationFailed = errors.New("release attestation verification failed")
 )
 
-// ParseChecksums reads `sha256sum` style lines ("<hex>  <name>") into a map
+// parseChecksums reads `sha256sum` style lines ("<hex>  <name>") into a map
 // from file name to lowercase hex digest.
-func ParseChecksums(text string) map[string]string {
+func parseChecksums(text string) map[string]string {
 	sums := make(map[string]string)
 	for _, line := range strings.Split(text, "\n") {
 		fields := strings.Fields(line)
@@ -36,13 +36,13 @@ func ParseChecksums(text string) map[string]string {
 	return sums
 }
 
-// VerifyChecksum compares the SHA-256 of the file at path with the entry for
-// name in the checksum file text. It fails with ErrChecksumMissing when there
+// verifyChecksum compares the SHA-256 of the file at path with the entry for
+// name in the checksum file text. It fails with errChecksumMissing when there
 // is no entry and with ErrChecksumMismatch on a different digest.
-func VerifyChecksum(path, name, checksums string) error {
-	want, ok := ParseChecksums(checksums)[name]
+func verifyChecksum(path, name, checksums string) error {
+	want, ok := parseChecksums(checksums)[name]
 	if !ok {
-		return fmt.Errorf("%w: %s", ErrChecksumMissing, name)
+		return fmt.Errorf("%w: %s", errChecksumMissing, name)
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -69,7 +69,7 @@ type Attestation struct {
 
 // Verify checks the archive's release and build attestation for the release
 // tag. It returns nil without checking when the GitHub CLI is not installed or
-// not signed in, and an error wrapping ErrAttestationFailed when a check fails.
+// not signed in, and an error wrapping errAttestationFailed when a check fails.
 func (a Attestation) Verify(archivePath, tag string) error {
 	gh, err := a.LookPath("gh")
 	if err != nil {
@@ -81,13 +81,13 @@ func (a Attestation) Verify(archivePath, tag string) error {
 		return nil
 	}
 	if out, err := a.Run(gh, "release", "verify-asset", tag, archivePath, "--repo", releaseRepo); err != nil {
-		return fmt.Errorf("%w: %s", ErrAttestationFailed, strings.TrimSpace(out+" "+err.Error()))
+		return fmt.Errorf("%w: %s", errAttestationFailed, strings.TrimSpace(out+" "+err.Error()))
 	}
 	if out, err := a.Run(gh, "attestation", "verify", archivePath,
 		"--repo", releaseRepo,
 		"--signer-workflow", releaseRepo+"/.github/workflows/release.yml",
 		"--source-ref", "refs/tags/"+tag); err != nil {
-		return fmt.Errorf("%w: %s", ErrAttestationFailed, strings.TrimSpace(out+" "+err.Error()))
+		return fmt.Errorf("%w: %s", errAttestationFailed, strings.TrimSpace(out+" "+err.Error()))
 	}
 	return nil
 }

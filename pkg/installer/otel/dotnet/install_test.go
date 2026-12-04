@@ -1,4 +1,4 @@
-package dotnet_test
+package dotnet
 
 import (
 	"context"
@@ -13,8 +13,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 const glibcX64Archive = "opentelemetry-dotnet-instrumentation-linux-glibc-x64.zip"
@@ -82,23 +80,23 @@ func (f *fakeRelease) totalHits() int {
 	return n
 }
 
-func (f *fakeRelease) installer(root string) *dotnet.Installer {
-	return &dotnet.Installer{
+func (f *fakeRelease) installer(root string) *Installer {
+	return &Installer{
 		Root:   root,
-		Source: dotnet.Source{APIURL: f.srv.URL + "/api", DownloadBase: f.srv.URL + "/download"},
+		Source: Source{APIURL: f.srv.URL + "/api", DownloadBase: f.srv.URL + "/download"},
 		Client: f.srv.Client(),
 		GOOS:   "linux", GOARCH: "amd64",
 		Libc: func() string { return "glibc" },
-		Attestation: dotnet.Attestation{
+		Attestation: Attestation{
 			LookPath: func(string) (string, error) { return "", errors.New("no gh") },
 			Run:      func(string, ...string) (string, error) { return "", nil },
 		},
 	}
 }
 
-func glibcX64(t *testing.T) dotnet.Archive {
+func glibcX64(t *testing.T) Archive {
 	t.Helper()
-	a, err := dotnet.SelectArchive("linux", "amd64", "glibc")
+	a, err := SelectArchive("linux", "amd64", "glibc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +137,7 @@ func TestInstall_FreshInstall(t *testing.T) {
 	if res.Version != "1.20.0" || res.Reused || res.Dir != root {
 		t.Errorf("Result = %+v", res)
 	}
-	if err := dotnet.ValidateLayout(root, glibcX64(t)); err != nil {
+	if err := validateLayout(root, glibcX64(t)); err != nil {
 		t.Errorf("installed layout invalid: %v", err)
 	}
 	assertNoStaging(t, root)
@@ -189,7 +187,7 @@ func TestInstall_NewerReleaseDoesNotReplaceInstallation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Install() error = %v", err)
 	}
-	if v, _ := dotnet.InstalledVersion(root); v != "1.20.0" || res.Version != "1.20.0" || !res.Reused {
+	if v, _ := installedVersion(root); v != "1.20.0" || res.Version != "1.20.0" || !res.Reused {
 		t.Errorf("installed %q, Result %+v, want 1.20.0 reused", v, res)
 	}
 	if got := rel.totalHits(); got != hitsBefore {
@@ -246,18 +244,18 @@ func TestInstall_BrokenInstallationIsReplaced(t *testing.T) {
 func TestInstall_FailedReinstallOfBrokenInstallationKeepsItsContent(t *testing.T) {
 	tests := []struct {
 		name      string
-		entries   func(a dotnet.Archive) []zipEntry
-		stage     dotnet.Stage
+		entries   func(a Archive) []zipEntry
+		stage     Stage
 		checksums string
 	}{
-		{"extraction fails", func(a dotnet.Archive) []zipEntry {
+		{"extraction fails", func(a Archive) []zipEntry {
 			return append(validEntries("1.20.0", a), zipEntry{Name: "../evil", Content: "x"})
-		}, dotnet.StageExtraction, ""},
-		{"layout invalid", func(a dotnet.Archive) []zipEntry {
+		}, StageExtraction, ""},
+		{"layout invalid", func(a Archive) []zipEntry {
 			return []zipEntry{{Name: "VERSION", Content: "1.20.0\n"}}
-		}, dotnet.StageLayoutValidation, ""},
-		{"checksum mismatch", func(a dotnet.Archive) []zipEntry { return validEntries("1.20.0", a) },
-			dotnet.StageVerification, strings.Repeat("0", 64) + "  " + glibcX64Archive + "\n"},
+		}, StageLayoutValidation, ""},
+		{"checksum mismatch", func(a Archive) []zipEntry { return validEntries("1.20.0", a) },
+			StageVerification, strings.Repeat("0", 64) + "  " + glibcX64Archive + "\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -271,7 +269,7 @@ func TestInstall_FailedReinstallOfBrokenInstallationKeepsItsContent(t *testing.T
 			_, err := rel.installer(root).Install(context.Background())
 
 			// Assert
-			var ie *dotnet.InstallError
+			var ie *InstallError
 			if !errors.As(err, &ie) || ie.Stage != tt.stage {
 				t.Fatalf("Install() error = %v, want InstallError at stage %q", err, tt.stage)
 			}
@@ -289,8 +287,8 @@ func TestInstall_ChecksumProblemsAbortBeforeExtraction(t *testing.T) {
 		checksums string
 		wantErr   error
 	}{
-		{"mismatch", strings.Repeat("0", 64) + "  " + glibcX64Archive + "\n", dotnet.ErrChecksumMismatch},
-		{"no entry for the archive", strings.Repeat("0", 64) + "  other.zip\n", dotnet.ErrChecksumMissing},
+		{"mismatch", strings.Repeat("0", 64) + "  " + glibcX64Archive + "\n", ErrChecksumMismatch},
+		{"no entry for the archive", strings.Repeat("0", 64) + "  other.zip\n", errChecksumMissing},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -321,7 +319,7 @@ func TestInstall_AttestationFailureAbortsDespiteMatchingChecksum(t *testing.T) {
 	rel := newFakeRelease(t, "1.20.0", validEntries("1.20.0", glibcX64(t))...)
 	root := installRoot(t)
 	in := rel.installer(root)
-	in.Attestation = dotnet.Attestation{
+	in.Attestation = Attestation{
 		LookPath: func(string) (string, error) { return "/usr/bin/gh", nil },
 		Run: func(name string, args ...string) (string, error) {
 			if len(args) > 0 && args[0] == "attestation" {
@@ -335,8 +333,8 @@ func TestInstall_AttestationFailureAbortsDespiteMatchingChecksum(t *testing.T) {
 	_, err := in.Install(context.Background())
 
 	// Assert
-	if !errors.Is(err, dotnet.ErrAttestationFailed) {
-		t.Errorf("Install() error = %v, want ErrAttestationFailed", err)
+	if !errors.Is(err, errAttestationFailed) {
+		t.Errorf("Install() error = %v, want errAttestationFailed", err)
 	}
 	if _, statErr := os.Stat(root); !os.IsNotExist(statErr) {
 		t.Errorf("nothing should be installed, stat err = %v", statErr)
@@ -384,8 +382,8 @@ func TestInstall_ReleaseUnreachableWithoutInstallation(t *testing.T) {
 	_, installed := in.Installed()
 
 	// Assert
-	var ie *dotnet.InstallError
-	if !errors.As(err, &ie) || ie.Stage != dotnet.StageReleaseLookup || ie.Hint == "" {
+	var ie *InstallError
+	if !errors.As(err, &ie) || ie.Stage != StageReleaseLookup || ie.Hint == "" {
 		t.Errorf("Install() error = %v, want an actionable release lookup failure", err)
 	}
 	if installed {
@@ -403,7 +401,7 @@ func TestInstall_UnsupportedPlatformDownloadsNothing(t *testing.T) {
 	_, err := in.Install(context.Background())
 
 	// Assert
-	var unsupported *dotnet.UnsupportedPlatformError
+	var unsupported *UnsupportedPlatformError
 	if !errors.As(err, &unsupported) {
 		t.Errorf("Install() error = %v, want UnsupportedPlatformError", err)
 	}
@@ -428,7 +426,7 @@ func TestInstall_RootNotWritable(t *testing.T) {
 	_, err := rel.installer(root).Install(context.Background())
 
 	// Assert
-	var ie *dotnet.InstallError
+	var ie *InstallError
 	if !errors.As(err, &ie) || !strings.Contains(ie.Hint, locked) {
 		t.Errorf("Install() error = %v, want a hint naming %s", err, locked)
 	}

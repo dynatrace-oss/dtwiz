@@ -10,19 +10,19 @@ import (
 	"strings"
 )
 
-// MaxExtractedSize bounds the total uncompressed size of an archive. Real
+// maxExtractedSize bounds the total uncompressed size of an archive. Real
 // releases are under 100 MB; the limit guards against decompression bombs.
-const MaxExtractedSize int64 = 512 << 20
+const maxExtractedSize int64 = 512 << 20
 
-// ErrUnsafeArchive marks an archive that cannot be extracted safely.
-var ErrUnsafeArchive = errors.New("unsafe archive")
+// errUnsafeArchive marks an archive that cannot be extracted safely.
+var errUnsafeArchive = errors.New("unsafe archive")
 
-// Extract unpacks the zip at archivePath into destDir (created when missing).
+// extract unpacks the zip at archivePath into destDir (created when missing).
 // Entries that would land outside destDir, symbolic links, and archives that
-// expand beyond MaxExtractedSize are rejected with ErrUnsafeArchive. Files are
+// expand beyond maxExtractedSize are rejected with errUnsafeArchive. Files are
 // written as 0644 and directories as 0755: nothing in the instrumentation
 // needs an executable bit.
-func Extract(archivePath, destDir string) error {
+func extract(archivePath, destDir string) error {
 	zr, err := zip.OpenReader(archivePath)
 	if err != nil {
 		return fmt.Errorf("opening archive: %w", err)
@@ -33,21 +33,21 @@ func Extract(archivePath, destDir string) error {
 	for _, f := range zr.File {
 		declared += f.UncompressedSize64
 	}
-	if declared > uint64(MaxExtractedSize) {
-		return fmt.Errorf("%w: expands to %d bytes, limit is %d", ErrUnsafeArchive, declared, MaxExtractedSize)
+	if declared > uint64(maxExtractedSize) {
+		return fmt.Errorf("%w: expands to %d bytes, limit is %d", errUnsafeArchive, declared, maxExtractedSize)
 	}
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return err
 	}
 
-	remaining := MaxExtractedSize
+	remaining := maxExtractedSize
 	for _, f := range zr.File {
 		target, err := entryPath(destDir, f.Name)
 		if err != nil {
 			return err
 		}
 		if f.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: entry %q is a symbolic link", ErrUnsafeArchive, f.Name)
+			return fmt.Errorf("%w: entry %q is a symbolic link", errUnsafeArchive, f.Name)
 		}
 		if f.FileInfo().IsDir() {
 			if err := os.MkdirAll(target, 0o755); err != nil {
@@ -71,12 +71,12 @@ func Extract(archivePath, destDir string) error {
 func entryPath(destDir, name string) (string, error) {
 	slashed := strings.ReplaceAll(name, "\\", "/")
 	if strings.HasPrefix(slashed, "/") || (len(slashed) >= 2 && slashed[1] == ':') {
-		return "", fmt.Errorf("%w: entry %q has an absolute path", ErrUnsafeArchive, name)
+		return "", fmt.Errorf("%w: entry %q has an absolute path", errUnsafeArchive, name)
 	}
 	target := filepath.Join(destDir, filepath.FromSlash(slashed))
 	rel, err := filepath.Rel(destDir, target)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("%w: entry %q escapes the target directory", ErrUnsafeArchive, name)
+		return "", fmt.Errorf("%w: entry %q escapes the target directory", errUnsafeArchive, name)
 	}
 	return target, nil
 }
@@ -100,7 +100,7 @@ func extractFile(f *zip.File, target string, limit int64) (int64, error) {
 		return n, err
 	}
 	if n > limit {
-		return n, fmt.Errorf("%w: archive expands beyond %d bytes", ErrUnsafeArchive, MaxExtractedSize)
+		return n, fmt.Errorf("%w: archive expands beyond %d bytes", errUnsafeArchive, maxExtractedSize)
 	}
 	return n, nil
 }

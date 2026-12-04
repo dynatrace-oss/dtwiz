@@ -1,13 +1,11 @@
-package dotnet_test
+package dotnet
 
 import (
 	"reflect"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
-func selectedPIDs(procs []dotnet.Process) []int {
+func selectedPIDs(procs []Process) []int {
 	pids := make([]int, 0, len(procs))
 	for _, p := range procs {
 		pids = append(pids, p.PID)
@@ -41,10 +39,10 @@ func TestSelectProcesses_DotnetInvocations(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			procs := []dotnet.Process{{PID: 1, Command: tt.command}}
+			procs := []Process{{PID: 1, Command: tt.command}}
 
 			// Act
-			got := dotnet.SelectProcesses(procs)
+			got := SelectProcesses(procs)
 
 			// Assert
 			if (len(got) == 1) != tt.want {
@@ -68,7 +66,7 @@ func TestSelectProcesses_AppHostRequiresManagedLibraryAndRuntimeConfig(t *testin
 	testhost := writeFile(t, dir, "th/testhost", "")
 	writeFile(t, dir, "th/testhost.dll", "")
 	writeFile(t, dir, "th/testhost.runtimeconfig.json", "{}")
-	procs := []dotnet.Process{
+	procs := []Process{
 		{PID: 1, Command: good + " --urls http://localhost:5000"},
 		{PID: 2, Command: noConfig},
 		{PID: 3, Command: `"` + winExe + `"`},
@@ -77,7 +75,7 @@ func TestSelectProcesses_AppHostRequiresManagedLibraryAndRuntimeConfig(t *testin
 	}
 
 	// Act
-	got := dotnet.SelectProcesses(procs)
+	got := SelectProcesses(procs)
 
 	// Assert
 	if want := []int{1, 3}; !reflect.DeepEqual(selectedPIDs(got), want) {
@@ -91,13 +89,13 @@ func TestSelectProcesses_RelativeAppHostUsesWorkingDirectory(t *testing.T) {
 	writeFile(t, dir, "bin/App", "")
 	writeFile(t, dir, "bin/App.dll", "")
 	writeFile(t, dir, "bin/App.runtimeconfig.json", "{}")
-	procs := []dotnet.Process{
+	procs := []Process{
 		{PID: 1, Command: "./bin/App", WorkingDirectory: dir},
 		{PID: 2, Command: "./bin/App"},
 	}
 
 	// Act
-	got := dotnet.SelectProcesses(procs)
+	got := SelectProcesses(procs)
 
 	// Assert
 	if want := []int{1}; !reflect.DeepEqual(selectedPIDs(got), want) {
@@ -109,25 +107,25 @@ func TestMatchPIDs(t *testing.T) {
 	tests := []struct {
 		name    string
 		dir     string
-		proc    dotnet.Process
+		proc    Process
 		matches bool
 	}{
-		{"working directory inside project", "/src/api", dotnet.Process{PID: 1, WorkingDirectory: "/src/api/sub"}, true},
-		{"dll in bin", "/src/api", dotnet.Process{PID: 1, Command: "dotnet /src/api/bin/Debug/net8.0/Api.dll"}, true},
-		{"case difference", "/src/Api", dotnet.Process{PID: 1, Command: "dotnet /SRC/api/bin/Api.dll"}, true},
-		{"windows quoted path with spaces", `C:\My Src\Api`, dotnet.Process{PID: 1, Command: `"C:\My Src\Api\bin\Debug\Api.exe"`}, true},
-		{"other separator and case", `C:\Src\Api`, dotnet.Process{PID: 1, Command: "dotnet c:/src/api/bin/Api.dll"}, true},
-		{"unix path with spaces via working directory", "/home/u/My Proj", dotnet.Process{PID: 1, Command: "dotnet run", WorkingDirectory: "/home/u/My Proj"}, true},
-		{"unreadable working directory uses command line", "/src/api", dotnet.Process{PID: 1, Command: "/src/api/bin/App"}, true},
-		{"relative executable resolved by working directory", "/src/api", dotnet.Process{PID: 1, Command: "./bin/App", WorkingDirectory: "/src/api"}, true},
-		{"sibling directory with common prefix", "/src/api", dotnet.Process{PID: 1, Command: "dotnet /src/api2/App.dll", WorkingDirectory: "/src/api2"}, false},
-		{"path embedded in a longer path", "/src/api", dotnet.Process{PID: 1, Command: "dotnet /other/src/api/App.dll"}, false},
-		{"outside every project", "/src/api", dotnet.Process{PID: 1, Command: "dotnet /opt/x/App.dll", WorkingDirectory: "/opt/x"}, false},
+		{"working directory inside project", "/src/api", Process{PID: 1, WorkingDirectory: "/src/api/sub"}, true},
+		{"dll in bin", "/src/api", Process{PID: 1, Command: "dotnet /src/api/bin/Debug/net8.0/Api.dll"}, true},
+		{"case difference", "/src/Api", Process{PID: 1, Command: "dotnet /SRC/api/bin/Api.dll"}, true},
+		{"windows quoted path with spaces", `C:\My Src\Api`, Process{PID: 1, Command: `"C:\My Src\Api\bin\Debug\Api.exe"`}, true},
+		{"other separator and case", `C:\Src\Api`, Process{PID: 1, Command: "dotnet c:/src/api/bin/Api.dll"}, true},
+		{"unix path with spaces via working directory", "/home/u/My Proj", Process{PID: 1, Command: "dotnet run", WorkingDirectory: "/home/u/My Proj"}, true},
+		{"unreadable working directory uses command line", "/src/api", Process{PID: 1, Command: "/src/api/bin/App"}, true},
+		{"relative executable resolved by working directory", "/src/api", Process{PID: 1, Command: "./bin/App", WorkingDirectory: "/src/api"}, true},
+		{"sibling directory with common prefix", "/src/api", Process{PID: 1, Command: "dotnet /src/api2/App.dll", WorkingDirectory: "/src/api2"}, false},
+		{"path embedded in a longer path", "/src/api", Process{PID: 1, Command: "dotnet /other/src/api/App.dll"}, false},
+		{"outside every project", "/src/api", Process{PID: 1, Command: "dotnet /opt/x/App.dll", WorkingDirectory: "/opt/x"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := dotnet.MatchPIDs(tt.dir, []dotnet.Process{tt.proc})
+			got := MatchPIDs(tt.dir, []Process{tt.proc})
 
 			// Assert
 			if (len(got) == 1) != tt.matches {
@@ -139,7 +137,7 @@ func TestMatchPIDs(t *testing.T) {
 
 func TestMatchPIDs_NoProcessesReturnsEmptySlice(t *testing.T) {
 	// Act
-	got := dotnet.MatchPIDs("/src/api", nil)
+	got := MatchPIDs("/src/api", nil)
 
 	// Assert
 	if got == nil || len(got) != 0 {
@@ -149,7 +147,7 @@ func TestMatchPIDs_NoProcessesReturnsEmptySlice(t *testing.T) {
 
 func TestSplitCommandLine_QuotedPath(t *testing.T) {
 	// Act
-	got := dotnet.SplitCommandLine(`"C:\Program Files\dotnet\dotnet.exe" run`)
+	got := splitCommandLine(`"C:\Program Files\dotnet\dotnet.exe" run`)
 
 	// Assert
 	if want := []string{`C:\Program Files\dotnet\dotnet.exe`, "run"}; !reflect.DeepEqual(got, want) {

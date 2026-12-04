@@ -29,9 +29,9 @@ func TestDetectK8sDistribution(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.context, func(t *testing.T) {
-			got := DetectK8sDistribution(tt.context, tt.cluster, tt.serverURL, tt.version)
+			got := detectK8sDistribution(tt.context, tt.cluster, tt.serverURL, tt.version)
 			if got != tt.want {
-				t.Errorf("DetectK8sDistribution(%q, %q, %q, %q) = %q, want %q",
+				t.Errorf("detectK8sDistribution(%q, %q, %q, %q) = %q, want %q",
 					tt.context, tt.cluster, tt.serverURL, tt.version, got, tt.want)
 			}
 		})
@@ -196,9 +196,9 @@ func TestClassifyK8sSubVariant(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.distro, func(t *testing.T) {
-			got := ClassifyK8sSubVariant(tt.distro, tt.output, tt.err)
+			got := classifyK8sSubVariant(tt.distro, tt.output, tt.err)
 			if got != tt.want {
-				t.Errorf("ClassifyK8sSubVariant(%q, %q, %v) = %q, want %q",
+				t.Errorf("classifyK8sSubVariant(%q, %q, %v) = %q, want %q",
 					tt.distro, tt.output, tt.err, got, tt.want)
 			}
 		})

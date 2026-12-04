@@ -1,12 +1,10 @@
-package dotnet_test
+package dotnet
 
 import (
 	"errors"
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 func TestSelectArchive_SupportedPlatforms(t *testing.T) {
@@ -28,7 +26,7 @@ func TestSelectArchive_SupportedPlatforms(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, err := dotnet.SelectArchive(tt.goos, tt.arch, tt.libc)
+			got, err := SelectArchive(tt.goos, tt.arch, tt.libc)
 
 			// Assert
 			if err != nil {
@@ -62,10 +60,10 @@ func TestSelectArchive_UnsupportedPlatforms(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := dotnet.SelectArchive(tt.goos, tt.arch, tt.libc)
+			_, err := SelectArchive(tt.goos, tt.arch, tt.libc)
 
 			// Assert
-			var unsupported *dotnet.UnsupportedPlatformError
+			var unsupported *UnsupportedPlatformError
 			if !errors.As(err, &unsupported) {
 				t.Fatalf("error = %v, want *UnsupportedPlatformError", err)
 			}
@@ -94,7 +92,7 @@ func TestDetectLibc(t *testing.T) {
 			run := func(name string, args ...string) (string, error) { return tt.out, tt.err }
 
 			// Act
-			got := dotnet.DetectLibc(run)
+			got := DetectLibc(run)
 
 			// Assert
 			if got != tt.want {

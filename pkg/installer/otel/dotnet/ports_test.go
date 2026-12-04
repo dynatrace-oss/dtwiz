@@ -1,10 +1,8 @@
-package dotnet_test
+package dotnet
 
 import (
 	"net"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 func TestLaunchSettingsHTTPURL(t *testing.T) {
@@ -27,7 +25,7 @@ func TestLaunchSettingsHTTPURL(t *testing.T) {
 			writeFile(t, dir, "Properties/launchSettings.json", tt.content)
 
 			// Act
-			got := dotnet.LaunchSettingsHTTPURL(dir)
+			got := LaunchSettingsHTTPURL(dir)
 
 			// Assert
 			if got != tt.want {
@@ -38,7 +36,7 @@ func TestLaunchSettingsHTTPURL(t *testing.T) {
 }
 
 func TestLaunchSettingsHTTPURL_NoFile(t *testing.T) {
-	if got := dotnet.LaunchSettingsHTTPURL(t.TempDir()); got != "" {
+	if got := LaunchSettingsHTTPURL(t.TempDir()); got != "" {
 		t.Errorf("LaunchSettingsHTTPURL() = %q, want empty", got)
 	}
 }
@@ -53,7 +51,7 @@ func TestPortFree_TakenPort(t *testing.T) {
 	port := l.Addr().(*net.TCPAddr).Port
 
 	// Act / Assert
-	if dotnet.PortFree(port) {
+	if PortFree(port) {
 		t.Errorf("PortFree(%d) = true while a listener holds it", port)
 	}
 }
@@ -65,7 +63,7 @@ func TestDiscoverProjects_ReportsAppHostsSeparately(t *testing.T) {
 	writeFile(t, dir, "AppHost/AppHost.csproj", `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><PackageReference Include="Aspire.Hosting.AppHost"/></ItemGroup></Project>`)
 
 	// Act
-	got := dotnet.DiscoverProjects(dir, nil)
+	got := DiscoverProjects(dir, nil)
 
 	// Assert
 	if names := serviceNames(got.Services); len(names) != 1 || names[0] != "Api" {

@@ -8,9 +8,9 @@ import (
 // archivePrefix is the common prefix of the upstream release archive names.
 const archivePrefix = "opentelemetry-dotnet-instrumentation-"
 
-// SupportedPlatforms names the platforms the upstream release provides an
+// supportedPlatforms names the platforms the upstream release provides an
 // archive for, for use in messages.
-const SupportedPlatforms = "Linux (glibc or musl, x64 or arm64), macOS (Apple silicon) and Windows (x64)"
+const supportedPlatforms = "Linux (glibc or musl, x64 or arm64), macOS (Apple silicon) and Windows (x64)"
 
 // Archive is the upstream release archive for one platform.
 type Archive struct {
@@ -32,7 +32,7 @@ type UnsupportedPlatformError struct {
 }
 
 func (e *UnsupportedPlatformError) Error() string {
-	return fmt.Sprintf("%s is not supported by the upstream OpenTelemetry .NET release (supported: %s)", e.Reason, SupportedPlatforms)
+	return fmt.Sprintf("%s is not supported by the upstream OpenTelemetry .NET release (supported: %s)", e.Reason, supportedPlatforms)
 }
 
 // SelectArchive returns the release archive for the operating system (a GOOS
