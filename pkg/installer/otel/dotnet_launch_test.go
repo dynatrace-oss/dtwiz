@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 	"github.com/dynatrace-oss/dtwiz/test/helpers"
@@ -19,7 +20,14 @@ type launched struct {
 func stubDotnetLaunch(t *testing.T, fn func(s DotnetServicePlan, env []string, logDir string) (*ManagedProcess, error)) {
 	t.Helper()
 	oldLaunch, oldLog := dotnetLaunchFn, dotnetLogDirFn
-	t.Cleanup(func() { dotnetLaunchFn, dotnetLogDirFn = oldLaunch, oldLog })
+	oldRecord, oldStart := dotnetRecordPathFn, dotnetStartTimeFn
+	t.Cleanup(func() {
+		dotnetLaunchFn, dotnetLogDirFn = oldLaunch, oldLog
+		dotnetRecordPathFn, dotnetStartTimeFn = oldRecord, oldStart
+	})
+	recordPath := filepath.Join(t.TempDir(), "dotnet-services.json")
+	dotnetRecordPathFn = func() (string, error) { return recordPath, nil }
+	dotnetStartTimeFn = func(pid int) (time.Time, error) { return time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC), nil }
 	dotnetLaunchFn = fn
 	dotnetLogDirFn = func() (string, error) { return "/home/u/.opentelemetry/dotnet-logs", nil }
 }
@@ -281,5 +289,67 @@ func TestLaunchServices_InheritedListenVariableKeptForSingleService(t *testing.T
 	// Assert
 	if got != "http://0.0.0.0:9000" {
 		t.Errorf("ASPNETCORE_URLS = %q, want the user's value", got)
+	}
+}
+
+func TestLaunchServices_RecordsStartedServices(t *testing.T) {
+	// Arrange
+	plan := twoServicePlan(t)
+	stubDotnetLaunch(t, func(s DotnetServicePlan, env []string, logDir string) (*ManagedProcess, error) {
+		if s.Name == plan.Services[1].Name {
+			return nil, errors.New("exited at start-up")
+		}
+		return &ManagedProcess{Name: s.Name, PID: 4242}, nil
+	})
+
+	// Act
+	helpers.CaptureStdout(t, func() { plan.launchServices() })
+
+	// Assert
+	path, _ := dotnetRecordPathFn()
+	records, err := dotnet.ReadRecords(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].Name != plan.Services[0].Name || records[0].PID != 4242 || records[0].Started.IsZero() {
+		t.Errorf("expected only the started service to be recorded with PID and start time, got %+v", records)
+	}
+}
+
+func TestLaunchServices_RecordFailureDoesNotFailLaunch(t *testing.T) {
+	// Arrange
+	plan := twoServicePlan(t)
+	stubDotnetLaunch(t, func(s DotnetServicePlan, env []string, logDir string) (*ManagedProcess, error) {
+		return &ManagedProcess{Name: s.Name, PID: 7}, nil
+	})
+	dotnetRecordPathFn = func() (string, error) { return "", errors.New("no home directory") }
+
+	// Act
+	var procs []*ManagedProcess
+	var failed []string
+	helpers.CaptureStdout(t, func() { procs, failed = plan.launchServices() })
+
+	// Assert
+	if len(procs) != 2 || len(failed) != 0 {
+		t.Errorf("launch must succeed without a record, got %d started, failed %v", len(procs), failed)
+	}
+}
+
+func TestLaunchServices_UnknownStartTimeIsRecordedAsZero(t *testing.T) {
+	// Arrange
+	plan := twoServicePlan(t)
+	stubDotnetLaunch(t, func(s DotnetServicePlan, env []string, logDir string) (*ManagedProcess, error) {
+		return &ManagedProcess{Name: s.Name, PID: 7}, nil
+	})
+	dotnetStartTimeFn = func(pid int) (time.Time, error) { return time.Time{}, errors.New("ps failed") }
+
+	// Act
+	helpers.CaptureStdout(t, func() { plan.launchServices() })
+
+	// Assert
+	path, _ := dotnetRecordPathFn()
+	records, _ := dotnet.ReadRecords(path)
+	if len(records) != 2 || !records[0].Started.IsZero() {
+		t.Errorf("expected records with a zero start time, got %+v", records)
 	}
 }

@@ -18,6 +18,9 @@ var (
 	dotnetLaunchFn = launchDotnetService
 	dotnetLogDirFn = dotnet.DefaultLogDir
 
+	dotnetRecordPathFn = dotnet.DefaultRecordPath
+	dotnetStartTimeFn  = dotnet.ProcessStartTime
+
 	dotnetPortFreeFn = dotnet.PortFree
 	dotnetFreePortFn = dotnet.FreePort
 )
@@ -113,8 +116,33 @@ func (p *DotnetInstrumentationPlan) launchServices() (procs []*ManagedProcess, f
 			continue
 		}
 		procs = append(procs, mp)
+		recordLaunchedService(s, mp)
 	}
 	return procs, failed
+}
+
+// recordLaunchedService writes the started service to dtwiz's record so that
+// `dtwiz uninstall otel` can tell it from processes the user started. The
+// record is a lookup aid: a failure is logged and never fails the launch.
+func recordLaunchedService(s DotnetServicePlan, mp *ManagedProcess) {
+	path, err := dotnetRecordPathFn()
+	if err != nil {
+		logger.Debug("cannot record launched dotnet service", "service", s.Name, "err", err)
+		return
+	}
+	started, err := dotnetStartTimeFn(mp.PID)
+	if err != nil {
+		// Recorded without a start time: uninstall will not stop it, and will say so.
+		logger.Debug("start time of launched dotnet service unknown", "service", s.Name, "pid", mp.PID, "err", err)
+	}
+	library := s.Build.Library
+	if library != "" && !filepath.IsAbs(library) {
+		library = filepath.Join(s.Dir, library)
+	}
+	rec := dotnet.ServiceRecord{Name: s.Name, Dir: s.Dir, Library: library, PID: mp.PID, Started: started}
+	if err := dotnet.AddRecord(path, rec); err != nil {
+		logger.Debug("cannot record launched dotnet service", "service", s.Name, "path", path, "err", err)
+	}
 }
 
 func (p *DotnetInstrumentationPlan) launchableNames() []string {

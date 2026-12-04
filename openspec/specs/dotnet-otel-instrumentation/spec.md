@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the overall behavior of automatic OpenTelemetry instrumentation for .NET applications in dtwiz: how it is gated, delivered in steps, installed, activated and which targets it covers. Project detection (step 1) is specified in `dotnet-project-detection`; later steps get their own detailed specs.
+Define the overall behavior of automatic OpenTelemetry instrumentation for .NET applications in dtwiz: how it is gated, installed, activated and which targets it covers. Project detection is specified in `dotnet-project-detection`, launch in `dotnet-instrumentation-launch` and removal in `dotnet-otel-uninstall`.
 
 ## Requirements
 
@@ -131,7 +131,7 @@ The system SHALL activate the instrumentation by setting environment variables o
 
 ### Requirement: Supported application targets
 
-The system SHALL instrument framework-dependent applications on a modern .NET version the upstream instrumentation supports (.NET 10 or newer for the current release). Self-contained and native-AOT applications SHALL be reported as not supported by this method. .NET Framework applications, IIS-hosted applications and Windows services SHALL be reported as not supported initially.
+The system SHALL instrument framework-dependent applications on a modern .NET version the upstream instrumentation supports (.NET 10 or newer for the current release). Self-contained and native-AOT applications SHALL be reported as not supported by this method. .NET Framework applications, IIS-hosted applications and Windows services SHALL be reported as not supported initially. A service that cannot be instrumented automatically SHALL NOT be built or launched and SHALL end in the manual-steps outcome.
 
 #### Scenario: Runtime version below the supported minimum
 
@@ -152,6 +152,13 @@ The system SHALL instrument framework-dependent applications on a modern .NET ve
 - **WHEN** the plan is built
 - **THEN** the service is marked as not supported yet with the reason
 
+#### Scenario: Service that cannot be instrumented
+
+- **GIVEN** the flag is enabled and a selected project has a service targeting `net8.0`
+- **WHEN** the plan is executed
+- **THEN** that service is not built or launched
+- **AND** the user is pointed to the Dynatrace .NET walkthrough for it
+
 ### Requirement: Same plan, confirmation and watch flow as other runtimes
 
 .NET instrumentation SHALL show a plan preview, ask for confirmation before changing anything, stop already running instances of the selected services only after confirmation, and finish with the ingest watch, as the other runtimes do. `--dry-run` and `--yes` SHALL behave as they do for other runtimes.
@@ -162,14 +169,3 @@ The system SHALL instrument framework-dependent applications on a modern .NET ve
 - **WHEN** the user declines
 - **THEN** nothing is installed, stopped or started
 - **AND** the command exits cleanly
-
-### Requirement: Delivery in steps
-
-.NET instrumentation SHALL be delivered in steps: (1) detection, (2) plan preview, (3) installation, (4) launch, (5) uninstall and ingest watch. Steps 1 to 4 have shipped; step 5 has not, so dtwiz does not yet stop or remove the services it launched. A service that cannot be instrumented automatically SHALL end in the manual-steps outcome.
-
-#### Scenario: Service that cannot be instrumented
-
-- **GIVEN** the flag is enabled and a selected project has a service targeting `net8.0`
-- **WHEN** the plan is executed
-- **THEN** that service is not built or launched
-- **AND** the user is pointed to the Dynatrace .NET walkthrough for it

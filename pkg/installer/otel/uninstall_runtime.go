@@ -12,4 +12,5 @@ var runtimeCleaners = []RuntimeCleaner{
 	pythonCleaner{},
 	nodeCleaner{},
 	goCleaner{},
+	dotnetCleaner{},
 }
