@@ -172,6 +172,7 @@ func TestMyInstaller(t *testing.T) {
 | --- | --- | --- |
 | `TestKubernetesLifecycle` | `kubectl` + `helm` on PATH, and a cluster reachable via the current kubeconfig context (point it at a disposable cluster, e.g. kind/minikube — the test does not provision one) | Skips |
 | `TestAzureLifecycle` | `az` CLI logged in (`az login`) to a subscription where the signed-in account can create App Registrations and role assignments at subscription scope | Skips if `az` isn't installed; fails with instructions if installed but not logged in |
+| `TestOTelDotnetAutoInstrumentation`, `TestOTelDotnetUninstall` | `dotnet` 10 SDK or newer on PATH and network access (downloads the OpenTelemetry .NET instrumentation). They run with an isolated `HOME`, so the real `~/.opentelemetry` is untouched | Skips if no .NET 10 SDK is found |
 
 These tests create and tear down real cluster/cloud resources, so point them at disposable environments.
 
