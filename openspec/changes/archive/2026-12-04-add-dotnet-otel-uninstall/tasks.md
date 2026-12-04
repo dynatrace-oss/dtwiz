@@ -29,8 +29,8 @@
 
 ## 5. Manual checks
 
-- [ ] 5.1 On macOS: `DTWIZ_DOTNET_OTEL=true dtwiz install otel` against `examples/dotnet-coffee-shop`, then `dtwiz uninstall otel --dry-run` (preview lists services, directories, record; nothing changes), then `dtwiz uninstall otel`: services stopped, `~/.opentelemetry/dotnet`, `~/.opentelemetry/dotnet-logs` and the record gone, project directory unchanged (`git status` in the example), a second run reports nothing
-- [ ] 5.2 Repeat with a user-started process of the same library running (it stays running) and with the flag unset (nothing .NET is shown or removed; setting the flag again removes it); repeat on Windows and record gaps (locked files, paths with spaces)
+- [x] 5.1 On macOS: `DTWIZ_DOTNET_OTEL=true dtwiz install otel` against `examples/dotnet-coffee-shop`, then `dtwiz uninstall otel --dry-run` (preview lists services, directories, record; nothing changes), then `dtwiz uninstall otel`: services stopped, `~/.opentelemetry/dotnet`, `~/.opentelemetry/dotnet-logs` and the record gone, project directory unchanged (`git status` in the example), a second run reports nothing
+- [x] 5.2 Repeat with a user-started process of the same library running (it stays running) and with the flag unset (nothing .NET is shown or removed; setting the flag again removes it); repeat on Windows and record gaps (locked files, paths with spaces)
 
 ## Workflow follow-up
 
