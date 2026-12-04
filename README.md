@@ -157,7 +157,7 @@ The `main` channel is rebuilt automatically on every push to `main` and is inten
 | `dtwiz install oneagent` | Install Dynatrace OneAgent on this host |
 | `dtwiz install kubernetes` | Deploy Dynatrace Operator on Kubernetes |
 | `dtwiz install docker` | Install Dynatrace OneAgent for Docker _(experimental; enable with --experimental or DTWIZ_EXPERIMENTAL=true)_ |
-| `dtwiz install otel` | Install/configure OTel Collector and instrument your application |
+| `dtwiz install otel` | Install/configure OTel Collector and instrument your application (Python, Java, Node.js, Go, and .NET _(experimental)_) |
 | `dtwiz install otel-collector` | Install the Dynatrace OpenTelemetry Collector only |
 | `dtwiz install otel-java` | Instrument a Java project with OpenTelemetry |
 | `dtwiz install otel-node` | Instrument a Node.js project with OpenTelemetry |
