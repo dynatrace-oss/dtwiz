@@ -17,6 +17,10 @@
 - [x] 3.2 Add `removeDotnetArtifacts`: remove after the processes were stopped, use `removeWithRetry`, skip absent paths, warn and continue on failure, then `removeIfEmpty` the dtwiz registry directory and `~/.opentelemetry`; call it from `UninstallOtelCollector`; verify that files of other runtimes in the shared parent stay, and a failing path does not stop the rest (`uninstall_dotnet_test.go`)
 - [x] 3.3 Verify that nothing inside a project directory (`bin/`, `obj/`, sources) is touched, and that a second run reports nothing for .NET (`uninstall_dotnet_test.go`)
 
+## 3b. Feature flag
+
+- [x] 3b.1 Gate the .NET step in `UninstallOtelCollector` (detection, nothing-to-remove check, preview section, process stopping, removal) on `featureflags.IsEnabled(featureflags.DotNetOtel)`; with the flag off nothing .NET is read or touched; verify in `uninstall_dotnet_test.go` / `uninstall_test.go` with the flag on and off (flag off with artifacts present: no section, nothing removed, no process stopped, output unchanged from before)
+
 ## 4. Cross-platform and quality
 
 - [x] 4.1 Run `GOOS=windows go vet ./...` and `GOOS=linux go vet ./...`; both are clean. Paths use `filepath.Join`; process matching ignores letter case and separator style as in `dotnet.MatchPIDs`
@@ -26,7 +30,7 @@
 ## 5. Manual checks
 
 - [ ] 5.1 On macOS: `DTWIZ_DOTNET_OTEL=true dtwiz install otel` against `examples/dotnet-coffee-shop`, then `dtwiz uninstall otel --dry-run` (preview lists services, directories, record; nothing changes), then `dtwiz uninstall otel`: services stopped, `~/.opentelemetry/dotnet`, `~/.opentelemetry/dotnet-logs` and the record gone, project directory unchanged (`git status` in the example), a second run reports nothing
-- [ ] 5.2 Repeat with a user-started process of the same library running (it stays running) and with the flag unset; repeat on Windows and record gaps (locked files, paths with spaces)
+- [ ] 5.2 Repeat with a user-started process of the same library running (it stays running) and with the flag unset (nothing .NET is shown or removed; setting the flag again removes it); repeat on Windows and record gaps (locked files, paths with spaces)
 
 ## Workflow follow-up
 

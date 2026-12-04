@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
+	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
@@ -21,9 +22,13 @@ type dotnetCleaner struct{}
 
 func (dotnetCleaner) Label() string { return ".NET" }
 
-// DetectProcesses implements RuntimeCleaner. A failed process scan yields nil
+// DetectProcesses implements RuntimeCleaner. With the DTWIZ_DOTNET_OTEL flag
+// off it returns nil and reads nothing. A failed process scan yields nil
 // (runtime skipped); no records yield an empty list.
 func (dotnetCleaner) DetectProcesses() []DetectedProcess {
+	if !featureflags.IsEnabled(featureflags.DotNetOtel) {
+		return nil
+	}
 	matched, _, ok := scanDotnetServices()
 	if !ok {
 		return nil

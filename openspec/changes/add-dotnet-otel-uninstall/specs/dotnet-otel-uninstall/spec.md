@@ -8,11 +8,11 @@ Define how `dtwiz uninstall otel` finds, previews and removes everything dtwiz a
 
 ### Requirement: .NET cleanup is part of the otel uninstall
 
-.NET cleanup SHALL run as part of `dtwiz uninstall otel` without any feature flag, and SHALL use the same preview, confirmation, `--dry-run` and `--yes` behavior as the other runtimes. When nothing .NET-related is found, no .NET section SHALL be shown.
+.NET cleanup SHALL run as part of `dtwiz uninstall otel` only when the `DTWIZ_DOTNET_OTEL` feature flag is enabled, and SHALL use the same preview, confirmation, `--dry-run` and `--yes` behavior as the other runtimes. When nothing .NET-related is found, no .NET section SHALL be shown. When the flag is off, `dtwiz uninstall otel` SHALL behave as it does without .NET support.
 
 #### Scenario: Artifacts exist
 
-- **GIVEN** dtwiz installed the .NET instrumentation earlier
+- **GIVEN** the flag is enabled and dtwiz installed the .NET instrumentation earlier
 - **WHEN** `dtwiz uninstall otel` runs
 - **THEN** the .NET section is shown in the preview before the confirmation
 
@@ -20,11 +20,13 @@ Define how `dtwiz uninstall otel` finds, previews and removes everything dtwiz a
 
 - **GIVEN** `DTWIZ_DOTNET_OTEL` is not set and .NET artifacts exist
 - **WHEN** `dtwiz uninstall otel` runs
-- **THEN** the .NET section is shown and the artifacts can be removed
+- **THEN** no .NET section is shown
+- **AND** no .NET file is removed and no launched service is stopped
+- **AND** the artifacts are removable once the flag is enabled again
 
 #### Scenario: Nothing from .NET
 
-- **GIVEN** dtwiz never installed .NET instrumentation on this machine
+- **GIVEN** the flag is enabled and dtwiz never installed .NET instrumentation on this machine
 - **WHEN** `dtwiz uninstall otel` runs
 - **THEN** no .NET section is shown
 - **AND** the nothing-to-remove message is shown when nothing else is found either

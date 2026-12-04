@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
+	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
 
@@ -388,9 +390,13 @@ func UninstallOtelCollector(envURL, platformToken string, dryRun bool) error {
 	goOtelDirs := findGoOtelDirs()
 	goToolPath := isolatedOtelcPath()
 
-	// .NET instrumentation, logs, launch record (no flag: leftovers must be removable).
-	dotnetPaths := findDotnetArtifacts()
-	_, dotnetUnverified, _ := scanDotnetServices()
+	// .NET instrumentation, logs, launch record (flag-gated: untouched when off).
+	var dotnetPaths []string
+	var dotnetUnverified []dotnet.ServiceRecord
+	if featureflags.IsEnabled(featureflags.DotNetOtel) {
+		dotnetPaths = findDotnetArtifacts()
+		_, dotnetUnverified, _ = scanDotnetServices()
+	}
 
 	logger.Debug("uninstall scan complete", "collectorProcesses", len(processes), "collectorDirs", len(dirs), "nodeOtelDirs", len(nodeOtelDirs))
 

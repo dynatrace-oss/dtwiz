@@ -50,14 +50,18 @@ Processes are stopped before the directories are removed, so a service does not 
 
 The instrumentation and log directories are dtwiz-owned by construction (`DefaultRoot`, `DefaultLogDir`), so they are removed as a whole. `~/.opentelemetry` itself is removed with `removeIfEmpty` only, since the Go tool and the Java agent live there too.
 
-### 5. No flag
+### 5. Behind the feature flag
 
-Detection is by dtwiz-owned paths and the record, so it is safe and cheap when nothing exists; gating would strand leftovers when the flag is off.
+The .NET section is gated by `featureflags.DotNetOtel` (`DTWIZ_DOTNET_OTEL`), like install and launch. The whole step is skipped when the flag is off: no detection, no preview section, no removal, and it does not count toward the nothing-to-remove check. `uninstall otel` then behaves as before this change.
+
+- **Why:** the .NET support is not released. Gating keeps new code, including process stopping, off the path of every user who did not opt in, so an unreleased feature cannot affect the uninstall of the other runtimes.
+- **Trade-off:** a user who ran with the flag on and later off keeps the leftovers until they set the flag again. Acceptable while the feature is experimental; revisit when the flag is removed.
 
 ## Risks / Trade-offs
 
 - [Start time cannot be read, so a launched service is left running] → Fail safe by design; the preview says how many recorded processes could not be verified and the section tells the user to stop them manually. Debug log names the reason.
 - [Services launched before the record existed are not found] → The flag-gated launch has not shipped, so none exist in the field; the instrumentation directory is still removed. Documented in the changelog.
+- [Leftovers stay when the flag is turned off after use] → By design (decision 5); the user sets the flag again and runs `uninstall otel`. Mention it in the changelog entry.
 - [Record write fails (read-only home)] → Launch continues; uninstall then cannot find the service and the section lists no process. Debug log names the failure.
 - [Directory locked on Windows] → `removeWithRetry`, then a warning with the path.
 

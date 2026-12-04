@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 	"github.com/dynatrace-oss/dtwiz/test/helpers"
 )
@@ -19,6 +20,7 @@ type dotnetHome struct{ base, root, logs, record string }
 
 func newDotnetHome(t *testing.T) dotnetHome {
 	t.Helper()
+	featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, true)
 	base := filepath.Join(t.TempDir(), ".opentelemetry")
 	h := dotnetHome{
 		base:   base,
@@ -372,5 +374,60 @@ func TestUninstallOtelCollector_DryRunShowsTheSamePlanAsARealRun(t *testing.T) {
 	const marker = "[dry-run] No changes made."
 	if got := strings.TrimSpace(strings.Replace(dry, marker, "", 1)); got != strings.TrimSpace(real) {
 		t.Errorf("dry-run plan differs from the real run.\n--- dry-run ---\n%s\n--- real ---\n%s", dry, real)
+	}
+}
+
+func TestDotnetCleaner_FlagOffDetectsNothing(t *testing.T) {
+	// Arrange
+	h := newDotnetHome(t)
+	recordService(t, h, "api", 100, testStart)
+	featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, false)
+	listProcessesFn = func() []DetectedProcess {
+		t.Error("process list must not be read when the flag is off")
+		return nil
+	}
+
+	// Act
+	got := dotnetCleaner{}.DetectProcesses()
+
+	// Assert
+	if got != nil {
+		t.Errorf("expected nil with the flag off, got %v", got)
+	}
+}
+
+func TestUninstallOtelCollector_FlagOffIgnoresDotnetArtifacts(t *testing.T) {
+	// Arrange
+	h := newDotnetHome(t)
+	h.populate(t)
+	recordService(t, h, "api", 100, testStart)
+	featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, false)
+	setHome(t)
+	origDetect, origEnrich, origCleaners := detectJavaProcessesFunc, enrichProcessesWithJPSFunc, runtimeCleaners
+	detectJavaProcessesFunc = func() []DetectedProcess { return []DetectedProcess{} }
+	enrichProcessesWithJPSFunc = func(procs []DetectedProcess) []DetectedProcess { return procs }
+	runtimeCleaners = []RuntimeCleaner{dotnetCleaner{}}
+	t.Cleanup(func() {
+		detectJavaProcessesFunc, enrichProcessesWithJPSFunc, runtimeCleaners = origDetect, origEnrich, origCleaners
+	})
+	listProcessesFn = func() []DetectedProcess {
+		return []DetectedProcess{{PID: 100, Command: "dotnet /src/api/bin/api.dll"}}
+	}
+	dotnetStartTimeFn = func(pid int) (time.Time, error) { return testStart, nil }
+	chdir(t, t.TempDir())
+
+	// Act
+	out := stripANSI(captureActivationOutput(t, func() {
+		_ = UninstallOtelCollector("https://env.example.com", "dt0s16.test", true)
+	}))
+
+	// Assert
+	if strings.Contains(out, ".NET") {
+		t.Errorf("no .NET section expected with the flag off:\n%s", out)
+	}
+	for _, p := range []string{h.root, h.logs, h.record} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s must be left alone with the flag off: %v", p, err)
+		}
 	}
 }
