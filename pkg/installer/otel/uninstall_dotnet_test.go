@@ -9,6 +9,7 @@ import (
 
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
+	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 	"github.com/dynatrace-oss/dtwiz/test/helpers"
 )
 
@@ -200,6 +201,9 @@ func TestRemoveDotnetArtifacts_RemovesAllAndEmptyParent(t *testing.T) {
 	h.populate(t)
 	recordService(t, h, "api", 1, testStart)
 	paths := findDotnetArtifacts()
+	// Per-path removals are shown with -v only.
+	t.Cleanup(func() { logger.Init(false, 0) })
+	logger.Init(false, 1)
 
 	// Act
 	out := helpers.CaptureStdout(t, func() { removeDotnetArtifacts(paths) })
@@ -208,7 +212,7 @@ func TestRemoveDotnetArtifacts_RemovesAllAndEmptyParent(t *testing.T) {
 	if _, err := os.Stat(h.base); !os.IsNotExist(err) {
 		t.Errorf("expected the empty parent directory to be removed, stat error = %v", err)
 	}
-	if !strings.Contains(out, "Removed "+h.root) || !strings.Contains(out, "Removed "+h.logs) {
+	if !strings.Contains(out, "removed "+h.root) || !strings.Contains(out, "removed "+h.logs) {
 		t.Errorf("each removal must be reported, got %q", out)
 	}
 }
