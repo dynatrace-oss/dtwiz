@@ -8,13 +8,21 @@ import (
 )
 
 // TestMain keeps tests that create instrumentation directories from writing to
-// the real registry in the user's home directory.
+// the real registry, or reading and removing the real .NET instrumentation, in
+// the user's home directory.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "dtwiz-registry-test")
 	if err != nil {
 		panic(err)
 	}
 	otelRegistryPath = func() (string, error) { return filepath.Join(dir, "instrumented-dirs.json"), nil }
+	// The .NET paths derive from the home directory.
+	home := filepath.Join(dir, "home")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("HOME", home)
+	_ = os.Setenv("USERPROFILE", home)
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the overall behavior of automatic OpenTelemetry instrumentation for .NET applications in dtwiz: how it is gated, delivered in steps, installed, activated and which targets it covers. Project detection (step 1) is specified in `dotnet-project-detection`; later steps get their own detailed specs.
+Define the overall behavior of automatic OpenTelemetry instrumentation for .NET applications in dtwiz: how it is gated, installed, activated and which targets it covers. Project detection is specified in `dotnet-project-detection`, launch in `dotnet-instrumentation-launch` and removal in `dotnet-otel-uninstall`.
 
 ## Requirements
 
@@ -21,18 +21,6 @@ All .NET OpenTelemetry behavior SHALL be available only while the `DTWIZ_DOTNET_
 - **GIVEN** `DTWIZ_DOTNET_OTEL=true` is set
 - **WHEN** `dtwiz install otel` or `dtwiz setup` runs in a directory containing a .NET project
 - **THEN** the project is offered according to the `dotnet-project-detection` capability
-
-### Requirement: Delivery in steps behind the flag
-
-.NET instrumentation SHALL be delivered in steps: (1) project detection, (2) prerequisites and plan preview, (3) instrumentation installation, (4) launch of the instrumented services, (5) uninstall and ingest watch. Steps MAY ship together (steps 2 and 3 do). A step that has not shipped SHALL end in the manual-steps outcome for .NET; until step 3 ships it SHALL NOT change the machine, and until step 4 ships it SHALL NOT stop or start processes.
-
-#### Scenario: Only detection has shipped
-
-- **GIVEN** the flag is enabled and only step 1 has shipped
-- **WHEN** the user selects a detected .NET project
-- **THEN** the discovered services are shown
-- **AND** the user is pointed to the Dynatrace .NET walkthrough
-- **AND** nothing is downloaded, installed, stopped or started
 
 ### Requirement: No changes to the user's project
 
@@ -143,7 +131,13 @@ The system SHALL activate the instrumentation by setting environment variables o
 
 ### Requirement: Supported application targets
 
-The system SHALL instrument framework-dependent applications on modern .NET. Self-contained and native-AOT applications SHALL be reported as not supported by this method. .NET Framework applications, IIS-hosted applications and Windows services SHALL be reported as not supported initially.
+The system SHALL instrument framework-dependent applications on a modern .NET version the upstream instrumentation supports (.NET 10 or newer for the current release). Self-contained and native-AOT applications SHALL be reported as not supported by this method. .NET Framework applications, IIS-hosted applications and Windows services SHALL be reported as not supported initially. A service that cannot be instrumented automatically SHALL NOT be built or launched and SHALL end in the manual-steps outcome.
+
+#### Scenario: Runtime version below the supported minimum
+
+- **GIVEN** a service targeting `net8.0`
+- **WHEN** the plan is built
+- **THEN** the service is marked as not supported with the reason that the instrumentation needs .NET 10 or newer
 
 #### Scenario: Self-contained application
 
@@ -157,6 +151,13 @@ The system SHALL instrument framework-dependent applications on modern .NET. Sel
 - **GIVEN** a service targeting .NET Framework
 - **WHEN** the plan is built
 - **THEN** the service is marked as not supported yet with the reason
+
+#### Scenario: Service that cannot be instrumented
+
+- **GIVEN** the flag is enabled and a selected project has a service targeting `net8.0`
+- **WHEN** the plan is executed
+- **THEN** that service is not built or launched
+- **AND** the user is pointed to the Dynatrace .NET walkthrough for it
 
 ### Requirement: Same plan, confirmation and watch flow as other runtimes
 

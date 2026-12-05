@@ -1,4 +1,4 @@
-package dotnet_test
+package dotnet
 
 import (
 	"archive/zip"
@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 // writeFile creates dir/rel (with parents) containing content and returns its path.
@@ -68,7 +66,7 @@ func zipBytes(t *testing.T, entries ...zipEntry) []byte {
 
 // validEntries returns the archive content of a release with the given version
 // for the archive's platform: every file the layout check expects.
-func validEntries(version string, a dotnet.Archive) []zipEntry {
+func validEntries(version string, a Archive) []zipEntry {
 	entries := []zipEntry{
 		{Name: "VERSION", Content: version + "\nv" + version + "@abc123\n"},
 		{Name: "net/OpenTelemetry.AutoInstrumentation.StartupHook.dll", Content: "hook"},

@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
+	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
 
@@ -388,6 +390,14 @@ func UninstallOtelCollector(envURL, platformToken string, dryRun bool) error {
 	goOtelDirs := findGoOtelDirs()
 	goToolPath := isolatedOtelcPath()
 
+	// .NET instrumentation, logs, launch record (flag-gated: untouched when off).
+	var dotnetPaths []string
+	var dotnetUnverified []dotnet.ServiceRecord
+	if featureflags.IsEnabled(featureflags.DotNetOtel) {
+		dotnetPaths = findDotnetArtifacts()
+		_, dotnetUnverified, _ = scanDotnetServices()
+	}
+
 	logger.Debug("uninstall scan complete", "collectorProcesses", len(processes), "collectorDirs", len(dirs), "nodeOtelDirs", len(nodeOtelDirs))
 
 	type runtimeResult struct {
@@ -423,7 +433,7 @@ func UninstallOtelCollector(envURL, platformToken string, dryRun bool) error {
 	}
 	hasJavaCleanup := len(javaProcs) > 0 || agentDirExists
 
-	if len(processes) == 0 && len(dirs) == 0 && !anyRuntimeProcs && !hasJavaCleanup && len(nodeOtelDirs) == 0 && len(goOtelDirs) == 0 && goToolPath == "" {
+	if len(processes) == 0 && len(dirs) == 0 && !anyRuntimeProcs && !hasJavaCleanup && len(nodeOtelDirs) == 0 && len(goOtelDirs) == 0 && goToolPath == "" && len(dotnetPaths) == 0 && len(dotnetUnverified) == 0 {
 		display.ColorDefault.Println("  Nothing to remove — no Dynatrace OTel Collectors or instrumentation artifacts found.")
 		return nil
 	}
@@ -467,6 +477,7 @@ func UninstallOtelCollector(envURL, platformToken string, dryRun bool) error {
 	display.PrintSectionDivider()
 
 	printGoUninstallSection(goOtelDirs, goToolPath)
+	printDotnetUninstallSection(dotnetPaths, dotnetUnverified)
 
 	if len(nodeOtelDirs) > 0 {
 		fmt.Println("  .otel/ directories that will be removed:")
@@ -565,6 +576,12 @@ func UninstallOtelCollector(envURL, platformToken string, dryRun bool) error {
 	if len(goOtelDirs) > 0 || goToolPath != "" {
 		_ = display.RunStep("Removed Go instrumentation", func(*display.Step) error {
 			removeGoArtifacts(goOtelDirs, goToolPath)
+			return nil
+		})
+	}
+	if len(dotnetPaths) > 0 {
+		_ = display.RunStep("Removed .NET instrumentation", func(*display.Step) error {
+			removeDotnetArtifacts(dotnetPaths)
 			return nil
 		})
 	}

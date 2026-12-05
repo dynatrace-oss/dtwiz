@@ -15,6 +15,7 @@ func detectServices() []string {
 		{"node", []string{"node"}},
 		{"python", []string{"python", "python3"}},
 		{"go", []string{"go"}},
+		{"dotnet", []string{"dotnet"}},
 	}
 
 	// daemons: detected only if a matching process is currently running

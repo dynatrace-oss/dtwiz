@@ -1,4 +1,4 @@
-package dotnet_test
+package dotnet
 
 import (
 	"fmt"
@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 var (
@@ -34,8 +32,8 @@ func builtApp(t *testing.T, dir, config, framework, name string, when time.Time)
 	return lib
 }
 
-func appService(dir string, frameworks ...string) dotnet.Service {
-	return dotnet.Service{Name: "App", AssemblyName: "App", ProjectFile: filepath.Join(dir, "App.csproj"), Dir: dir, Frameworks: frameworks}
+func appService(dir string, frameworks ...string) Service {
+	return Service{Name: "App", AssemblyName: "App", ProjectFile: filepath.Join(dir, "App.csproj"), Dir: dir, Frameworks: frameworks}
 }
 
 func TestResolveBuild_ExistingCurrentBuildIsReused(t *testing.T) {
@@ -44,10 +42,10 @@ func TestResolveBuild_ExistingCurrentBuildIsReused(t *testing.T) {
 	lib := builtApp(t, dir, "Debug", "net8.0", "App", t1)
 	writeFile(t, dir, "Program.cs", "")
 	touch(t, dir, "Program.cs", t0)
-	newest, complete := dotnet.NewestSource(dir)
+	newest, complete := NewestSource(dir)
 
 	// Act
-	got := dotnet.ResolveBuild(appService(dir, "net8.0"), newest, complete)
+	got := ResolveBuild(appService(dir, "net8.0"), newest, complete)
 
 	// Assert
 	if !got.Existing || got.Stale || got.NeedsBuild() || got.Library != lib {
@@ -59,10 +57,10 @@ func TestResolveBuild_NoBuildYetPredictsDefaultOutput(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
 	writeFile(t, dir, "Program.cs", "")
-	newest, complete := dotnet.NewestSource(dir)
+	newest, complete := NewestSource(dir)
 
 	// Act
-	got := dotnet.ResolveBuild(appService(dir, "net8.0"), newest, complete)
+	got := ResolveBuild(appService(dir, "net8.0"), newest, complete)
 
 	// Assert
 	want := filepath.Join(dir, "bin", "Debug", "net8.0", "App.dll")
@@ -77,10 +75,10 @@ func TestResolveBuild_SourcesNewerThanLibraryNeedBuild(t *testing.T) {
 	lib := builtApp(t, dir, "Debug", "net8.0", "App", t0)
 	writeFile(t, dir, "Program.cs", "")
 	touch(t, dir, "Program.cs", t1)
-	newest, complete := dotnet.NewestSource(dir)
+	newest, complete := NewestSource(dir)
 
 	// Act
-	got := dotnet.ResolveBuild(appService(dir, "net8.0"), newest, complete)
+	got := ResolveBuild(appService(dir, "net8.0"), newest, complete)
 
 	// Assert
 	if !got.Stale || !got.NeedsBuild() || got.Library != lib {
@@ -95,7 +93,7 @@ func TestResolveBuild_MostRecentConfigurationWins(t *testing.T) {
 	release := builtApp(t, dir, "Release", "net8.0", "App", t1)
 
 	// Act
-	got := dotnet.ResolveBuild(appService(dir, "net8.0"), time.Time{}, true)
+	got := ResolveBuild(appService(dir, "net8.0"), time.Time{}, true)
 
 	// Assert
 	if got.Library != release || !got.Existing {
@@ -109,7 +107,7 @@ func TestResolveBuild_LibraryWithoutRuntimeConfigIsNotBuilt(t *testing.T) {
 	writeFile(t, dir, "bin/Debug/net8.0/App.dll", "dll")
 
 	// Act
-	got := dotnet.ResolveBuild(appService(dir, "net8.0"), time.Time{}, true)
+	got := ResolveBuild(appService(dir, "net8.0"), time.Time{}, true)
 
 	// Assert
 	if !got.NeedsBuild() || got.Stale {
@@ -123,7 +121,7 @@ func TestResolveBuild_MultiTargetUsesTheBuiltFramework(t *testing.T) {
 	lib := builtApp(t, dir, "Debug", "net9.0", "App", t1)
 
 	// Act
-	got := dotnet.ResolveBuild(appService(dir, "net8.0", "net9.0"), time.Time{}, true)
+	got := ResolveBuild(appService(dir, "net8.0", "net9.0"), time.Time{}, true)
 
 	// Assert
 	if got.Library != lib || !got.Existing {
@@ -150,7 +148,7 @@ func TestResolveBuild_UnknownFramework(t *testing.T) {
 			}
 
 			// Act
-			got := dotnet.ResolveBuild(appService(dir), time.Time{}, true)
+			got := ResolveBuild(appService(dir), time.Time{}, true)
 
 			// Assert
 			if got.NeedsBuild() != tt.wantBuild || got.Library != lib {
@@ -164,10 +162,10 @@ func TestResolveBuild_UsesAssemblyNameWhenNameWasDisambiguated(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
 	lib := builtApp(t, dir, "Debug", "net8.0", "Api", t1)
-	svc := dotnet.Service{Name: "src/a/Api", AssemblyName: "Api", Dir: dir, Frameworks: []string{"net8.0"}}
+	svc := Service{Name: "src/a/Api", AssemblyName: "Api", Dir: dir, Frameworks: []string{"net8.0"}}
 
 	// Act
-	got := dotnet.ResolveBuild(svc, time.Time{}, true)
+	got := ResolveBuild(svc, time.Time{}, true)
 
 	// Assert
 	if got.Library != lib {
@@ -181,7 +179,7 @@ func TestResolveBuild_IncompleteSourceCheckForcesBuild(t *testing.T) {
 	builtApp(t, dir, "Debug", "net8.0", "App", t1)
 
 	// Act
-	got := dotnet.ResolveBuild(appService(dir, "net8.0"), time.Time{}, false)
+	got := ResolveBuild(appService(dir, "net8.0"), time.Time{}, false)
 
 	// Assert
 	if !got.Stale || !got.NeedsBuild() {
@@ -200,7 +198,7 @@ func TestNewestSource_IgnoresBuildOutputAndOtherFiles(t *testing.T) {
 	}
 
 	// Act
-	newest, complete := dotnet.NewestSource(dir)
+	newest, complete := NewestSource(dir)
 
 	// Assert
 	if !complete || !newest.Equal(t0) {
@@ -217,7 +215,7 @@ func TestNewestSource_CountsCodeProjectAndAppsettings(t *testing.T) {
 			touch(t, dir, file, t2)
 
 			// Act
-			newest, _ := dotnet.NewestSource(dir)
+			newest, _ := NewestSource(dir)
 
 			// Assert
 			if !newest.Equal(t2) {
@@ -235,11 +233,11 @@ func TestNewestSourceWithin_StopsAtTheFileLimit(t *testing.T) {
 	}
 
 	// Act
-	_, complete := dotnet.NewestSourceWithin(dir, 5)
+	_, complete := newestSourceWithin(dir, 5)
 
 	// Assert
 	if complete {
-		t.Error("NewestSourceWithin() reported a complete walk over more files than its limit")
+		t.Error("newestSourceWithin() reported a complete walk over more files than its limit")
 	}
 }
 
@@ -251,10 +249,10 @@ func TestNewestSourceWithin_CompleteWithinTheLimit(t *testing.T) {
 	}
 
 	// Act
-	_, complete := dotnet.NewestSourceWithin(dir, 5)
+	_, complete := newestSourceWithin(dir, 5)
 
 	// Assert
 	if !complete {
-		t.Error("NewestSourceWithin() reported an incomplete walk at exactly its limit")
+		t.Error("newestSourceWithin() reported an incomplete walk at exactly its limit")
 	}
 }

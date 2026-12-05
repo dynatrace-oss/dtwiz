@@ -19,8 +19,8 @@ const (
 	checksumsAsset      = "checksums.txt"
 )
 
-// ErrRateLimited marks a release lookup refused because of API rate limiting.
-var ErrRateLimited = errors.New("GitHub API rate limit exceeded")
+// errRateLimited marks a release lookup refused because of API rate limiting.
+var errRateLimited = errors.New("GitHub API rate limit exceeded")
 
 // Source says where releases are looked up and downloaded from. The zero value
 // is not usable; use DefaultSource. Tests point it at a fake server.
@@ -62,7 +62,7 @@ func (r Release) ChecksumsURL() string { return r.AssetURL(checksumsAsset) }
 // limited it falls back to the redirect of the "latest" page.
 func (s Source) LatestRelease(ctx context.Context, client *http.Client) (Release, error) {
 	tag, err := s.tagFromAPI(ctx, client)
-	if errors.Is(err, ErrRateLimited) && s.LatestURL != "" {
+	if errors.Is(err, errRateLimited) && s.LatestURL != "" {
 		if fallbackTag, fbErr := s.tagFromRedirect(ctx, client); fbErr == nil {
 			tag, err = fallbackTag, nil
 		}
@@ -88,7 +88,7 @@ func (s Source) tagFromAPI(ctx context.Context, client *http.Client) (string, er
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests,
 		resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0":
-		return "", ErrRateLimited
+		return "", errRateLimited
 	case resp.StatusCode != http.StatusOK:
 		return "", fmt.Errorf("querying the latest release: HTTP %d", resp.StatusCode)
 	}

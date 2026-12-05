@@ -21,16 +21,21 @@ type Service struct {
 	Name string
 	// AssemblyName is the name of the built library (without extension); it
 	// differs from Name when two services share a name.
-	AssemblyName    string
-	ProjectFile     string // absolute path
-	Dir             string // absolute project directory
-	Frameworks      []string
+	AssemblyName string
+	ProjectFile  string // absolute path
+	Dir          string // absolute project directory
+	Frameworks   []string
+	// TargetFramework is the framework the service is built and launched for
+	// when it targets several: the highest one the instrumentation supports
+	// and the machine has a runtime for. Empty when not chosen; then every
+	// framework is a candidate.
+	TargetFramework string
 	DotNetFramework bool
 	SelfContained   bool
 }
 
-// FrameworkLabel returns the target frameworks joined for display, or "unknown".
-func (s Service) FrameworkLabel() string {
+// frameworkLabel returns the target frameworks joined for display, or "unknown".
+func (s Service) frameworkLabel() string {
 	if len(s.Frameworks) == 0 {
 		return "unknown"
 	}
@@ -66,6 +71,18 @@ func isIgnoredDirName(name string) bool {
 // otherwise, or when the solution is unreadable, project files are searched up
 // to five levels below the directory.
 func DiscoverServices(projectDir string, markers []string) []Service {
+	return DiscoverProjects(projectDir, markers).Services
+}
+
+// Discovery is what a project directory contains: the runnable services and
+// the names of the Aspire AppHost projects, which are not services themselves.
+type Discovery struct {
+	Services []Service
+	AppHosts []string
+}
+
+// DiscoverProjects is DiscoverServices that also reports Aspire AppHost projects.
+func DiscoverProjects(projectDir string, markers []string) Discovery {
 	candidates := map[string]string{} // lowercase path → path
 	add := func(p string) { candidates[strings.ToLower(p)] = p }
 
@@ -75,7 +92,7 @@ func DiscoverServices(projectDir string, markers []string) []Service {
 		switch {
 		case IsSolutionFile(m):
 			hasSolution = true
-			members, err := ReadSolutionMembers(filepath.Join(projectDir, m))
+			members, err := readSolutionMembers(filepath.Join(projectDir, m))
 			if err != nil {
 				logger.Debug("solution unreadable, searching for project files", "solution", m, "error", err)
 				needSearch = true
@@ -108,14 +125,18 @@ func DiscoverServices(projectDir string, markers []string) []Service {
 	sort.Strings(paths)
 
 	var services []Service
+	var appHosts []string
 	for _, p := range paths {
-		pf, err := ParseProjectFile(p)
+		pf, err := parseProjectFile(p)
 		if err != nil {
 			logger.Debug("skipping unreadable project file", "project", p, "error", err)
 			continue
 		}
+		if pf.IsAppHost && !pf.IsTest {
+			appHosts = append(appHosts, pf.Name)
+		}
 		if !pf.IsService {
-			logger.Debug("skipping non-service project", "project", p, "test", pf.IsTest)
+			logger.Debug("skipping non-service project", "project", p, "test", pf.IsTest, "client_app", pf.IsClientApp, "apphost", pf.IsAppHost)
 			continue
 		}
 		name := pf.AssemblyName
@@ -134,7 +155,7 @@ func DiscoverServices(projectDir string, markers []string) []Service {
 		logger.Debug("discovered .NET service", "name", name, "project", p, "frameworks", strings.Join(pf.Frameworks, ";"))
 	}
 	disambiguateNames(projectDir, services)
-	return services
+	return Discovery{Services: services, AppHosts: appHosts}
 }
 
 func inIgnoredDir(root, path string) bool {

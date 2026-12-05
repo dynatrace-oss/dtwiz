@@ -1,12 +1,10 @@
-package dotnet_test
+package dotnet
 
 import (
 	"errors"
 	"path/filepath"
 	"reflect"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 const slnHeader = "\nMicrosoft Visual Studio Solution File, Format Version 12.00\n"
@@ -58,12 +56,12 @@ EndProject
 			path := writeFile(t, dir, tt.file, tt.content)
 
 			// Act
-			got, err := dotnet.ReadSolutionMembers(path)
+			got, err := readSolutionMembers(path)
 
 			// Assert
 			if tt.wantErr {
-				if !errors.Is(err, dotnet.ErrSolutionUnreadable) {
-					t.Fatalf("err = %v, want ErrSolutionUnreadable", err)
+				if !errors.Is(err, errSolutionUnreadable) {
+					t.Fatalf("err = %v, want errSolutionUnreadable", err)
 				}
 				return
 			}
@@ -89,10 +87,10 @@ func TestReadSolutionMembers_MissingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "Missing.sln")
 
 	// Act
-	_, err := dotnet.ReadSolutionMembers(path)
+	_, err := readSolutionMembers(path)
 
 	// Assert
-	if !errors.Is(err, dotnet.ErrSolutionUnreadable) {
-		t.Errorf("err = %v, want ErrSolutionUnreadable", err)
+	if !errors.Is(err, errSolutionUnreadable) {
+		t.Errorf("err = %v, want errSolutionUnreadable", err)
 	}
 }

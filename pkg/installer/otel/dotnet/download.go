@@ -11,9 +11,9 @@ import (
 // maxTextDownload bounds small text downloads such as the checksum file.
 const maxTextDownload = 1 << 20
 
-// Download streams url into destPath. On any failure, including a response that
+// download streams url into destPath. On any failure, including a response that
 // ends early or a cancelled context, the partial file is removed.
-func Download(ctx context.Context, client *http.Client, url, destPath string) (err error) {
+func download(ctx context.Context, client *http.Client, url, destPath string) (err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err

@@ -1,12 +1,10 @@
-package dotnet_test
+package dotnet
 
 import (
 	"path/filepath"
 	"reflect"
 	"sort"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 const (
@@ -15,7 +13,7 @@ const (
 	testProj = `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><IsTestProject>true</IsTestProject></PropertyGroup></Project>`
 )
 
-func serviceNames(services []dotnet.Service) []string {
+func serviceNames(services []Service) []string {
 	names := make([]string, 0, len(services))
 	for _, s := range services {
 		names = append(names, s.Name)
@@ -39,7 +37,7 @@ func TestDiscoverServices_SolutionWithLibraryTestAndTwoServices(t *testing.T) {
 	writeFile(t, dir, "tests/Tests/Tests.csproj", testProj)
 
 	// Act
-	got := dotnet.DiscoverServices(dir, []string{"App.sln"})
+	got := DiscoverServices(dir, []string{"App.sln"})
 
 	// Assert
 	if want := []string{"Api", "Worker"}; !reflect.DeepEqual(serviceNames(got), want) {
@@ -56,7 +54,7 @@ func TestDiscoverServices_UnreadableSolutionFallsBackToSearch(t *testing.T) {
 	writeFile(t, dir, "a/b/c/d/e/f/TooDeep.csproj", sdkProject(webProj, ""))
 
 	// Act
-	got := dotnet.DiscoverServices(dir, []string{"App.sln"})
+	got := DiscoverServices(dir, []string{"App.sln"})
 
 	// Assert
 	if want := []string{"Api"}; !reflect.DeepEqual(serviceNames(got), want) {
@@ -71,7 +69,7 @@ func TestDiscoverServices_NameCollisionUsesRelativePath(t *testing.T) {
 	writeFile(t, dir, "two/App.csproj", sdkProject(webProj, "<AssemblyName>Shared</AssemblyName>"))
 
 	// Act
-	got := dotnet.DiscoverServices(dir, nil)
+	got := DiscoverServices(dir, nil)
 
 	// Assert
 	if want := []string{"one", "two"}; !reflect.DeepEqual(serviceNames(got), want) {
@@ -85,7 +83,7 @@ func TestDiscoverServices_LibraryOnlyProjectHasNoService(t *testing.T) {
 	writeFile(t, dir, "Lib.csproj", libProj)
 
 	// Act
-	got := dotnet.DiscoverServices(dir, []string{"Lib.csproj"})
+	got := DiscoverServices(dir, []string{"Lib.csproj"})
 
 	// Assert
 	if len(got) != 0 {
@@ -99,11 +97,11 @@ func TestDiscoverServices_ServiceDetails(t *testing.T) {
 	writeFile(t, dir, "Api.csproj", sdkProject(webProj, "<TargetFrameworks>net8.0;net9.0</TargetFrameworks>"))
 
 	// Act
-	got := dotnet.DiscoverServices(dir, []string{"Api.csproj"})
+	got := DiscoverServices(dir, []string{"Api.csproj"})
 
 	// Assert
 	if len(got) != 1 || got[0].Name != "Api" || got[0].Dir != dir || got[0].ProjectFile != filepath.Join(dir, "Api.csproj") ||
-		got[0].FrameworkLabel() != "net8.0, net9.0" || got[0].UnsupportedReason() != "" {
+		got[0].frameworkLabel() != "net8.0, net9.0" || got[0].UnsupportedReason() != "" {
 		t.Errorf("unexpected service %+v", got)
 	}
 }
@@ -111,12 +109,12 @@ func TestDiscoverServices_ServiceDetails(t *testing.T) {
 func TestService_UnsupportedReason(t *testing.T) {
 	tests := []struct {
 		name string
-		svc  dotnet.Service
+		svc  Service
 		want string
 	}{
-		{"supported", dotnet.Service{}, ""},
-		{".NET Framework", dotnet.Service{DotNetFramework: true}, ".NET Framework, not supported yet"},
-		{"self-contained", dotnet.Service{SelfContained: true}, "self-contained, not supported"},
+		{"supported", Service{}, ""},
+		{".NET Framework", Service{DotNetFramework: true}, ".NET Framework, not supported yet"},
+		{"self-contained", Service{SelfContained: true}, "self-contained, not supported"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -133,11 +131,11 @@ func TestService_UnsupportedReason(t *testing.T) {
 
 func TestService_FrameworkLabelUnknown(t *testing.T) {
 	// Act
-	got := dotnet.Service{}.FrameworkLabel()
+	got := Service{}.frameworkLabel()
 
 	// Assert
 	if got != "unknown" {
-		t.Errorf("FrameworkLabel() = %q, want unknown", got)
+		t.Errorf("frameworkLabel() = %q, want unknown", got)
 	}
 }
 
@@ -150,14 +148,14 @@ func TestDiscoverServices_FrameworkFromDirectoryBuildProps(t *testing.T) {
 	writeFile(t, root, "s-order/Order.csproj", `<Project Sdk="Microsoft.NET.Sdk.Web"/>`)
 
 	// Act
-	services := dotnet.DiscoverServices(root, []string{"Shop.slnx"})
+	services := DiscoverServices(root, []string{"Shop.slnx"})
 
 	// Assert
 	if len(services) != 2 {
 		t.Fatalf("got %d services, want 2: %+v", len(services), services)
 	}
 	for _, s := range services {
-		if got := s.FrameworkLabel(); got != "net11.0" {
+		if got := s.frameworkLabel(); got != "net11.0" {
 			t.Errorf("service %s framework = %q, want net11.0", s.Name, got)
 		}
 	}

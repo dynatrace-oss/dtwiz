@@ -1,4 +1,4 @@
-package dotnet_test
+package dotnet
 
 import (
 	"errors"
@@ -7,13 +7,11 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 )
 
 func isWindows() bool { return runtime.GOOS == "windows" }
 
-func testArchives(t *testing.T) map[string]dotnet.Archive {
+func testArchives(t *testing.T) map[string]Archive {
 	t.Helper()
 	cases := map[string][3]string{
 		"linux-glibc-x64":  {"linux", "amd64", "glibc"},
@@ -21,9 +19,9 @@ func testArchives(t *testing.T) map[string]dotnet.Archive {
 		"macos":            {"darwin", "arm64", ""},
 		"windows":          {"windows", "amd64", ""},
 	}
-	out := map[string]dotnet.Archive{}
+	out := map[string]Archive{}
 	for name, c := range cases {
-		a, err := dotnet.SelectArchive(c[0], c[1], c[2])
+		a, err := SelectArchive(c[0], c[1], c[2])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,11 +40,11 @@ func TestValidateLayout_ValidForEveryPlatform(t *testing.T) {
 			}
 
 			// Act
-			err := dotnet.ValidateLayout(dir, archive)
+			err := validateLayout(dir, archive)
 
 			// Assert
 			if err != nil {
-				t.Errorf("ValidateLayout() error = %v", err)
+				t.Errorf("validateLayout() error = %v", err)
 			}
 		})
 	}
@@ -54,7 +52,7 @@ func TestValidateLayout_ValidForEveryPlatform(t *testing.T) {
 
 func TestValidateLayout_NamesTheMissingFile(t *testing.T) {
 	for name, archive := range testArchives(t) {
-		for _, expected := range dotnet.ExpectedFiles(archive) {
+		for _, expected := range expectedFiles(archive) {
 			t.Run(name+"/"+expected, func(t *testing.T) {
 				// Arrange
 				dir := t.TempDir()
@@ -66,11 +64,11 @@ func TestValidateLayout_NamesTheMissingFile(t *testing.T) {
 				}
 
 				// Act
-				err := dotnet.ValidateLayout(dir, archive)
+				err := validateLayout(dir, archive)
 
 				// Assert
-				if !errors.Is(err, dotnet.ErrLayoutInvalid) || !strings.Contains(err.Error(), expected) {
-					t.Errorf("ValidateLayout() error = %v, want ErrLayoutInvalid naming %s", err, expected)
+				if !errors.Is(err, errLayoutInvalid) || !strings.Contains(err.Error(), expected) {
+					t.Errorf("validateLayout() error = %v, want errLayoutInvalid naming %s", err, expected)
 				}
 			})
 		}
@@ -95,11 +93,11 @@ func TestInstalledVersion(t *testing.T) {
 			writeFile(t, dir, "VERSION", tt.content)
 
 			// Act
-			got, err := dotnet.InstalledVersion(dir)
+			got, err := installedVersion(dir)
 
 			// Assert
 			if (err != nil) != tt.wantErr || got != tt.want {
-				t.Errorf("InstalledVersion() = %q, %v; want %q, wantErr=%v", got, err, tt.want, tt.wantErr)
+				t.Errorf("installedVersion() = %q, %v; want %q, wantErr=%v", got, err, tt.want, tt.wantErr)
 			}
 		})
 	}
@@ -107,7 +105,7 @@ func TestInstalledVersion(t *testing.T) {
 
 func TestInstalledVersion_MissingFile(t *testing.T) {
 	// Act
-	_, err := dotnet.InstalledVersion(t.TempDir())
+	_, err := installedVersion(t.TempDir())
 
 	// Assert
 	if err == nil {
