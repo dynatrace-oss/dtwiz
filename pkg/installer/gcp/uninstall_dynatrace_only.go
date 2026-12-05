@@ -5,6 +5,7 @@ import (
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
 
 // DynatraceOnlyFlag is the `dtwiz uninstall gcp` flag that selects uninstallDynatraceOnly.
@@ -18,7 +19,7 @@ const DynatraceOnlyFlag = "dynatrace-only"
 func uninstallDynatraceOnly(envURL string, dryRun bool, dtc dtclient) error {
 	var monConfigIDs []string
 	var conns []connRef
-	err := installer.RunConcurrently(
+	err := installer.RunConcurrentlyWithSpinner("Looking up Dynatrace integration resources",
 		func() (err error) { monConfigIDs, err = dtc.findAllMonitoringConfigs(integrationPrefix); return },
 		func() (err error) { conns, err = dtc.findAllConnections(integrationPrefix); return },
 	)
@@ -31,7 +32,7 @@ func uninstallDynatraceOnly(envURL string, dryRun bool, dtc dtclient) error {
 		return nil
 	}
 
-	gcpDynatraceOnlyPrintPreview(envURL, monConfigIDs, conns, integrationPrefix+"*", integrationPrefix+"*")
+	gcpDynatraceOnlyPrintPreview(envURL, monConfigIDs, conns, integrationPrefix+"*", integrationPrefix+"*", dryRun)
 
 	if proceed, err := installer.ShouldProceed(dryRun, "Uninstall"); !proceed {
 		return err
@@ -43,9 +44,6 @@ func uninstallDynatraceOnly(envURL string, dryRun bool, dtc dtclient) error {
 		return err
 	}
 
-	fmt.Println()
-	display.ColorMessage.Println("  Dynatrace side of the Google Cloud integration removed.")
-	fmt.Println()
 	return nil
 }
 
@@ -62,16 +60,23 @@ func boundServiceAccounts(conns []connRef) []string {
 	return emails
 }
 
-func gcpDynatraceOnlyPrintPreview(envURL string, monConfigIDs []string, conns []connRef, configName, connName string) {
+func gcpDynatraceOnlyPrintPreview(envURL string, monConfigIDs []string, conns []connRef, configName, connName string, showPlan bool) {
 	fmt.Println()
-	display.ColorMessage.Println("  Dynatrace Google Cloud Integration: Uninstall (Dynatrace only)")
-	fmt.Println()
-	fmt.Printf("  Environment: %s\n", envURL)
+	display.Header("dtwiz · Google Cloud uninstall (Dynatrace only)")
+	rows := []string{}
+	for range conns {
+		rows = append(rows, "Removes", "Dynatrace GCP connection")
+	}
+	for range monConfigIDs {
+		rows = append(rows, "Removes", "GCP monitoring configuration")
+	}
+	display.PrintAlignedStatusLines(display.ColorDefault, rows...)
+	display.Detail("environment: %s", envURL)
 	for _, c := range conns {
-		fmt.Printf("  Connection:  %s (id: %s)\n", connName, c.objectID)
+		display.Detail("connection: %s (id: %s)", connName, c.objectID)
 	}
 	for _, id := range monConfigIDs {
-		fmt.Printf("  Monitoring config: %s (id: %s)\n", configName, id)
+		display.Detail("monitoring config: %s (id: %s)", configName, id)
 	}
 	fmt.Println()
 	display.ColorWarning.Println("  GCP resources are left in place. If the project still exists, remove them there:")
@@ -82,15 +87,15 @@ func gcpDynatraceOnlyPrintPreview(envURL string, monConfigIDs []string, conns []
 	} else {
 		fmt.Println("    • The dtwiz service account and its Viewer binding, if any")
 	}
-	fmt.Println()
-	display.PrintSectionDivider()
-	display.ColorMessage.Println("  Steps to be executed:")
-	display.PrintSectionDivider()
-
-	for i, s := range gcpUninstallBuildSteps("", monConfigIDs, conns, nil, configName, connName) {
-		fmt.Printf("  Step %d: %s\n", i+1, s)
+	if showPlan || logger.Enabled() {
+		fmt.Println()
+		display.PrintSectionDivider()
+		display.ColorMessage.Println("  Steps to be executed:")
+		display.PrintSectionDivider()
+		for i, st := range gcpUninstallBuildSteps("", monConfigIDs, conns, nil, configName, connName) {
+			fmt.Printf("  Step %d: %s\n", i+1, st)
+		}
+		display.PrintSectionDivider()
 	}
-
-	display.PrintSectionDivider()
 	fmt.Println()
 }
