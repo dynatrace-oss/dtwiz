@@ -9,6 +9,7 @@ package oauthlogin
 
 import (
 	"errors"
+	"net/url"
 	"strings"
 	"time"
 
@@ -59,8 +60,15 @@ func NewWithAuthenticator(authenticate Authenticator, refresh Refresher) *Client
 	return &Client{authenticate: authenticate, refresh: refresh}
 }
 
-// normalize returns environment in canonical form: an https URL without a
-// trailing slash, or "" for empty input.
+// normalize returns environment in canonical form: the https origin, without
+// the path, query or trailing slash, so a URL copied from the browser
+// ("https://abc12345.apps.dynatrace.com/ui/apps/...") names the environment.
+// It returns "" for empty input.
 func normalize(environment string) string {
-	return strings.TrimRight(urls.Normalize(environment), "/")
+	n := urls.Normalize(environment)
+	u, err := url.Parse(n)
+	if err != nil || u.Host == "" {
+		return strings.TrimRight(n, "/")
+	}
+	return u.Scheme + "://" + u.Host
 }

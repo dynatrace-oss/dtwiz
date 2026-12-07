@@ -302,3 +302,40 @@ func TestLogin_AuthFails_WritesNothing(t *testing.T) {
 		t.Errorf("dtwiz config dir was created (stat err = %v)", err)
 	}
 }
+
+func TestLogin_URLWithPath_StoresEnvironmentOrigin(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{"app URL from the browser", "https://abc12345.apps.dynatrace.com/ui/apps/dynatrace.upgrade.assistant/"},
+		{"query", "https://abc12345.apps.dynatrace.com/?tab=1"},
+		{"trailing slash", "https://abc12345.apps.dynatrace.com/"},
+		{"no scheme", "abc12345.apps.dynatrace.com"},
+		{"origin", testEnv},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := isolate(t)
+			auth := &fakeAuth{}
+
+			// Act
+			s, err := auth.client().Login(context.Background(), tt.input)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("Login: %v", err)
+			}
+			if s.Environment != testEnv {
+				t.Errorf("Environment = %q, want %q", s.Environment, testEnv)
+			}
+			if got := auth.lastCfg.EnvironmentURL; got != testEnv {
+				t.Errorf("login resource = %q, want %q", got, testEnv)
+			}
+			if got := readIndex(t, dir)[0]["environment"]; got != testEnv {
+				t.Errorf("stored environment = %v, want %q", got, testEnv)
+			}
+		})
+	}
+}

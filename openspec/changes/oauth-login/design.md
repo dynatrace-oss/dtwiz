@@ -56,7 +56,7 @@ dtctl's maintainers reviewed the first version of this design, which reused dtct
 
 #### Environment
 
-`auth login` takes the environment from `--environment` or `DT_ENVIRONMENT`. Without either, it uses the environment of dtctl's current context, if dtctl is set up, and says so. It only reads dtctl's config, honoring `DTCTL_CONFIG` and never a `.dtctl.yaml` in the working directory.
+`auth login` takes the environment from `--environment` or `DT_ENVIRONMENT`. It keeps only the URL's origin, so a URL copied from the browser with an app path works. Without either, it uses the environment of dtctl's current context, if dtctl is set up, and says so. It only reads dtctl's config, honoring `DTCTL_CONFIG` and never a `.dtctl.yaml` in the working directory.
 
 #### Re-running login
 
