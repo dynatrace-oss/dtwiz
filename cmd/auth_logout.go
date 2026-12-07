@@ -37,6 +37,9 @@ dtwiz removes its only session. dtctl's logins are not affected.`,
 			return fmt.Errorf("logout failed: %w", err)
 		}
 		display.Println("Logged out of %s.", s.Environment)
+		if s.ServiceUser != "" {
+			display.Println("Configs dtwiz wrote keep working. To revoke their token, delete service user %s in Identity & access management.", s.ServiceUser)
+		}
 		return nil
 	},
 }
