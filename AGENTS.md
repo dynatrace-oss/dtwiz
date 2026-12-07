@@ -25,6 +25,8 @@ All install/update/uninstall commands support `--dry-run` and `--yes`/`-y` (skip
 
 **Hidden/experimental methods** (require `--experimental` or `DTWIZ_EXPERIMENTAL=true`): `install docker`, `update otel`.
 
+**Hidden behind `--oauth-login` / `DTWIZ_OAUTH_LOGIN=true`:** `auth login`, `auth logout` and `auth status` (browser login with dtwiz's own OAuth client; sessions in dtwiz's auth config, refresh token in the OS keyring or a file with `DTWIZ_TOKEN_STORAGE=file`; see `pkg/oauthlogin`).
+
 **Post-install watch:** After a successful (non-dry-run) install, most commands automatically call `WatchIngest()` to poll until new data appears.
 
 ## Project structure

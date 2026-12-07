@@ -15,6 +15,7 @@ const (
 	AllRuntimes Flag = iota
 	Experimental
 	OneAgentHostProperties
+	OAuthLogin
 )
 
 // CLIFeatureFlag defines a single feature flag with its metadata.
@@ -50,6 +51,14 @@ var registry = []CLIFeatureFlag{
 		"DTWIZ_ONEAGENT_HOST_PROPERTIES",
 		false,
 		"enable --host-property on install oneagent (experimental)",
+		false,
+	},
+	{
+		OAuthLogin,
+		"oauth-login",
+		"DTWIZ_OAUTH_LOGIN",
+		false,
+		"enable dtwiz auth login and the OAuth credential source (experimental)",
 		false,
 	},
 }

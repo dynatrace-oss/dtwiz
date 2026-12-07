@@ -196,6 +196,7 @@ func TestPersistentPreRunOwnership(t *testing.T) {
 		"install":   true,
 		"update":    true,
 		"uninstall": true,
+		"auth":      true,
 	}
 
 	if rootCmd.PersistentPreRun == nil {

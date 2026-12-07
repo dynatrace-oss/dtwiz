@@ -6,34 +6,55 @@ Define how dtwiz logs in to a Dynatrace environment through the browser, uses th
 
 ## ADDED Requirements
 
-### Requirement: Browser login shared with dtctl
+### Requirement: Browser login with dtwiz's own client
 
-When the `oauth-login` feature flag is enabled, `dtwiz auth login` SHALL run the OAuth authorization-code flow with PKCE for the given environment, using dtctl's OAuth client for that environment, and SHALL store the session in dtctl's config and token storage through the dtctl SDK. dtwiz SHALL NOT require or call the `dtctl` binary.
+When the `oauth-login` feature flag is enabled, `dtwiz auth login` SHALL run the OAuth authorization-code flow with PKCE for the given environment, using dtwiz's OAuth client for the environment's SSO stage, and SHALL store the session in dtwiz's own config with the refresh token in the OS keyring. dtwiz SHALL NOT write dtctl's config or token storage, and SHALL NOT require dtctl.
 
-#### Scenario: Login creates a dtctl context
+#### Scenario: Login stores a dtwiz session
 
 - **GIVEN** the `oauth-login` feature flag is enabled
 - **WHEN** the user runs `dtwiz auth login --environment https://abc12345.apps.dynatrace.com` and completes the browser login
-- **THEN** dtctl's config has a context for that environment with an OAuth token
-- **AND** `dtctl` commands for that environment work without another login
+- **THEN** dtwiz's auth config lists the environment, with no secret in it
+- **AND** the refresh token is in the OS keyring under the service `dtwiz`
+- **AND** dtctl's config is unchanged
 
-#### Scenario: Login without dtctl installed
+#### Scenario: Login without a keyring
 
-- **GIVEN** the `oauth-login` feature flag is enabled, `dtctl` is not installed, and no dtctl config file exists
-- **WHEN** the user runs `dtwiz auth login` and completes the browser login
-- **THEN** the login succeeds and dtwiz creates the dtctl config file
+- **GIVEN** the `oauth-login` feature flag is enabled and `DTWIZ_TOKEN_STORAGE=file`
+- **WHEN** the user logs in
+- **THEN** the refresh token is written to a file only the user can read, and not to the keyring
 
-#### Scenario: Existing dtctl session is reused
+#### Scenario: Environment from dtctl
 
-- **GIVEN** the `oauth-login` feature flag is enabled and the user ran `dtctl auth login` for the environment, and its granted scopes include the provisioning scopes dtwiz needs
-- **WHEN** the user runs a dtwiz command for that environment without a platform token
-- **THEN** dtwiz provisions its token with the existing session and doesn't open the browser
+- **GIVEN** the `oauth-login` feature flag is enabled, neither `--environment` nor `DT_ENVIRONMENT` is set, and dtctl's current context points to an environment
+- **WHEN** the user runs `dtwiz auth login`
+- **THEN** dtwiz logs in to that environment and says where it came from
+- **AND** dtctl's config is not modified
 
-#### Scenario: Existing session lacks scopes
+#### Scenario: Login again reuses the session
 
-- **GIVEN** the `oauth-login` feature flag is enabled, no dtwiz token is stored, and the cached session for the environment lacks a provisioning scope
-- **WHEN** the user runs a dtwiz command that needs the tenant
-- **THEN** the command fails before any API call, naming the missing scopes and telling the user to run `dtwiz auth login`
+- **GIVEN** a dtwiz session for the environment that requested every current scope, and whose stored refresh token SSO still accepts
+- **WHEN** the user runs `dtwiz auth login` again
+- **THEN** dtwiz reports the existing login and doesn't open the browser
+- **AND** if SSO returned a new refresh token, dtwiz stores it
+
+#### Scenario: Session no longer accepted
+
+- **GIVEN** a dtwiz session whose refresh token SSO rejects, for example because it expired
+- **WHEN** the user runs `dtwiz auth login`
+- **THEN** dtwiz opens the browser and replaces the session
+
+#### Scenario: Scope list changed
+
+- **GIVEN** a dtwiz session that didn't request a scope in dtwiz's current list
+- **WHEN** the user runs `dtwiz auth login`
+- **THEN** dtwiz opens the browser and replaces the session
+
+#### Scenario: Scope not granted
+
+- **GIVEN** the user's permissions don't allow one of dtwiz's scopes
+- **WHEN** the user completes the browser login
+- **THEN** the login succeeds, and dtwiz names the scopes that weren't granted
 
 ### Requirement: Credential source order
 
@@ -50,13 +71,13 @@ dtwiz SHALL resolve the platform credential in this order: `--platform-token`, t
 - **GIVEN** the `oauth-login` feature flag is disabled, no platform token is set, and an OAuth session and a stored dtwiz token exist
 - **WHEN** the user runs a dtwiz command that needs the tenant
 - **THEN** dtwiz fails with the existing "no Dynatrace platform token configured" error
-- **AND** neither dtctl's config nor the keyring is read
+- **AND** neither dtwiz's auth config, dtctl's config nor the keyring is read
 
 #### Scenario: Environment from dtctl's current context
 
-- **GIVEN** the `oauth-login` feature flag is enabled, neither `--environment` nor `DT_ENVIRONMENT` is set, and dtctl's current context has an OAuth session
+- **GIVEN** the `oauth-login` feature flag is enabled, neither `--environment` nor `DT_ENVIRONMENT` is set, and dtctl's current context points to an environment dtwiz has a session for
 - **WHEN** the user runs a dtwiz command
-- **THEN** dtwiz uses that context's environment and the dtwiz token for it
+- **THEN** dtwiz uses that environment and the dtwiz token for it
 
 ### Requirement: Service-user platform token
 
@@ -102,15 +123,31 @@ When the `oauth-login` feature flag is enabled and dtwiz has an OAuth session bu
 
 ### Requirement: Logout
 
-When the `oauth-login` feature flag is enabled, `dtwiz auth logout` SHALL remove the OAuth tokens and the stored dtwiz token for the environment, and SHALL NOT revoke that platform token or delete the service user.
+When the `oauth-login` feature flag is enabled, `dtwiz auth logout` SHALL remove dtwiz's session and the stored dtwiz token for the environment, SHALL NOT touch dtctl's logins, and SHALL NOT revoke that platform token or delete the service user.
 
 #### Scenario: Logout keeps installed tokens
 
 - **GIVEN** the user is logged in and a dtwiz token is stored and used in an installed config
 - **WHEN** the user runs `dtwiz auth logout`
-- **THEN** the OAuth tokens and the stored dtwiz token for the environment are removed from the machine
+- **THEN** dtwiz's session and stored token for the environment are removed from the machine
 - **AND** the platform token still works in the installed config
 - **AND** the output says where to revoke it
+
+#### Scenario: Logout without an environment
+
+- **GIVEN** dtwiz has sessions for two environments and no environment is given
+- **WHEN** the user runs `dtwiz auth logout`
+- **THEN** nothing is removed, and dtwiz asks for `--environment`
+
+### Requirement: Auth status
+
+When the `oauth-login` feature flag is enabled, `dtwiz auth status` SHALL list the environments dtwiz is logged in to, with the login time and any scopes the login wasn't granted, and SHALL NOT print any token.
+
+#### Scenario: Status lists sessions
+
+- **GIVEN** dtwiz has a session for one environment
+- **WHEN** the user runs `dtwiz auth status`
+- **THEN** the output names the environment and the login time, and contains no token
 
 ### Requirement: Feature flag gating
 

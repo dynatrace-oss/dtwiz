@@ -1,6 +1,7 @@
 package featureflags
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/spf13/pflag"
@@ -245,4 +246,73 @@ func TestList_IncludesOneAgentHostProperties(t *testing.T) {
 		}
 	}
 	t.Error("expected oneagent-host-properties in List()")
+}
+
+func TestIsEnabled_OAuthLogin_DefaultFalse(t *testing.T) {
+	// Arrange
+	ClearCLIOverrideForTest(t, OAuthLogin)
+	t.Setenv("DTWIZ_OAUTH_LOGIN", "")
+
+	// Act
+	got := IsEnabled(OAuthLogin)
+
+	// Assert
+	if got {
+		t.Error("expected OAuthLogin to be disabled by default")
+	}
+}
+
+func TestIsEnabled_OAuthLogin_EnvTrueAndOne(t *testing.T) {
+	for _, v := range []string{"true", "1"} {
+		t.Run(v, func(t *testing.T) {
+			// Arrange
+			ClearCLIOverrideForTest(t, OAuthLogin)
+			t.Setenv("DTWIZ_OAUTH_LOGIN", v)
+
+			// Act
+			got := IsEnabled(OAuthLogin)
+
+			// Assert
+			if !got {
+				t.Errorf("expected OAuthLogin enabled with DTWIZ_OAUTH_LOGIN=%s", v)
+			}
+		})
+	}
+}
+
+func TestList_IncludesOAuthLogin(t *testing.T) {
+	// Arrange
+	ClearCLIOverrideForTest(t, OAuthLogin)
+	t.Setenv("DTWIZ_OAUTH_LOGIN", "true")
+
+	// Act
+	flags := List()
+
+	// Assert
+	for _, f := range flags {
+		if f.Name == "oauth-login" {
+			if f.EnvVar != "DTWIZ_OAUTH_LOGIN" {
+				t.Errorf("expected env var DTWIZ_OAUTH_LOGIN, got %s", f.EnvVar)
+			}
+			if !f.Enabled || f.Source != "env" {
+				t.Errorf("expected enabled via env, got enabled=%v source=%s", f.Enabled, f.Source)
+			}
+			return
+		}
+	}
+	t.Error("expected oauth-login in List()")
+}
+
+func TestRegisterFlags_OAuthLoginAppearsInFlagSet(t *testing.T) {
+	// Act
+	f := newFlagSet().Lookup("oauth-login")
+
+	// Assert
+	if f == nil {
+		t.Fatal("expected --oauth-login to be registered")
+		return
+	}
+	if f.DefValue != "false" || !strings.HasSuffix(f.Usage, "(experimental)") {
+		t.Errorf("unexpected default/usage: %q / %q", f.DefValue, f.Usage)
+	}
 }

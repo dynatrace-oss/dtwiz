@@ -43,6 +43,8 @@ func TestSelfMonitoringInstrumentation(t *testing.T) {
 		eventName string // overrides the default "dtwiz <cmd>" when set
 	}{
 		{cmd: "status", args: []string{"status"}},
+		// auth sets its own PersistentPreRun, which must still fire the event.
+		{cmd: "auth status", args: []string{"--oauth-login", "auth", "status"}},
 		{cmd: "setup", args: []string{"setup", "--dry-run"}, stdin: "1\n"},
 		{cmd: "watch", args: []string{"watch"}, killAfter: 6 * time.Second},
 		{

@@ -19,6 +19,7 @@ var cmdShortMap = map[string]string{
 	"setup":     "set",
 	"version":   "ver",
 	"help":      "hlp",
+	"auth":      "ath",
 }
 
 // errShortMap abbreviates error taxonomy values for the User-Agent header.
@@ -71,6 +72,9 @@ var subShortMap = map[string]string{
 	"otel-update":    "otlu",
 	"azure-update":   "azu",
 	"gcp-update":     "gcpu",
+	"login":          "lgi",
+	"logout":         "lgo",
+	"status":         "sta",
 }
 
 // optShortMap abbreviates setup menu options for the User-Agent header.

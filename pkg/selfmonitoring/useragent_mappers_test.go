@@ -101,6 +101,7 @@ func TestShortCmd(t *testing.T) {
 		{"watch", "wch"},
 		{"setup", "set"},
 		{"version", "ver"},
+		{"auth", "ath"},
 		{"unknown", "unknown"}, // pass-through for unmapped names
 	}
 	for _, tt := range tests {
@@ -125,6 +126,9 @@ func TestShortSub(t *testing.T) {
 		{"azure-update", "azu"},
 		{"gcp-update", "gcpu"},
 		{"otel", "otel"},
+		{"login", "lgi"},
+		{"logout", "lgo"},
+		{"status", "sta"},
 		{"unknown-sub", "unknown-sub"}, // pass-through for unmapped names
 	}
 	for _, tt := range tests {
