@@ -59,6 +59,8 @@ type fakeAuth struct {
 	refreshedBy string
 	refreshErr  error
 	rotated     string
+	// access is the access token refreshes return; "test-access" when empty.
+	access string
 }
 
 // client returns a Client backed by f.
@@ -76,7 +78,11 @@ func (f *fakeAuth) refreshToken(_ *session.OAuthConfig, refreshToken string) (*s
 	if f.rotated != "" {
 		next = f.rotated
 	}
-	return &session.TokenSet{AccessToken: "test-access", RefreshToken: next}, nil
+	access := f.access
+	if access == "" {
+		access = "test-access"
+	}
+	return &session.TokenSet{AccessToken: access, RefreshToken: next}, nil
 }
 
 func (f *fakeAuth) authenticate(_ context.Context, cfg *session.OAuthConfig) (*session.TokenSet, error) {

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -26,7 +27,12 @@ dtwiz uses the environment of dtctl's current context, if dtctl is set up.
 
 dtwiz keeps the session in its own config, with the refresh token in the OS
 keyring (or in a file with DTWIZ_TOKEN_STORAGE=file). Running login again
-reuses a valid session without opening the browser.`,
+reuses a valid session without opening the browser.
+
+After login, dtwiz creates a service user with the DtWiz Ingestion User
+policy and a platform token for it, as the QuickStart app does, and stores
+the token next to the session. Your user needs the iam:service-users:create,
+iam:service-users:use and iam:bindings:write permissions.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := requireOAuthLogin(); err != nil {
@@ -47,7 +53,8 @@ reuses a valid session without opening the browser.`,
 
 		ctx, cancel := context.WithTimeout(cmd.Context(), loginTimeout)
 		defer cancel()
-		s, err := newOAuthLoginClient().Login(ctx, installer.AppsURL(envURL))
+		client := newOAuthLoginClient()
+		s, err := client.Login(ctx, installer.AppsURL(envURL))
 		if err != nil {
 			return fmt.Errorf("login failed: %w", err)
 		}
@@ -58,8 +65,27 @@ reuses a valid session without opening the browser.`,
 			display.Println("Logged in to %s.", s.Environment)
 		}
 		printMissingScopes(s)
-		return nil
+		return provisionToken(ctx, client, s.Environment)
 	},
+}
+
+// provisionToken makes sure dtwiz has its platform token for environment,
+// creating the service user and token on first login.
+func provisionToken(ctx context.Context, client *oauth.Client, environment string) error {
+	t, err := client.PlatformToken(ctx, environment)
+	if errors.Is(err, oauth.ErrProvisioningNotAllowed) {
+		display.PrintlnColored(display.ColorWarning, "⚠ dtwiz can't create its platform token: your user needs the %s permissions.",
+			strings.Join(oauth.ProvisioningPermissions, ", "))
+		display.PrintlnColored(display.ColorWarning, "  Ask an admin for them, or create a token in the QuickStart app and pass it with --platform-token or DT_PLATFORM_TOKEN.")
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("create dtwiz's platform token: %w", err)
+	}
+	if t.Created {
+		display.Println("Created dtwiz's platform token for service user %s.", t.ServiceUser)
+	}
+	return nil
 }
 
 // printMissingScopes warns when the login lacks scopes dtwiz needs. SSO grants

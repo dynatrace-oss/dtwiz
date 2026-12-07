@@ -18,9 +18,10 @@ func (c *Client) Logout(environment string) (*Session, error) {
 		return nil, err
 	}
 	s := r.session()
-	if err := deleteRefreshToken(r); err != nil {
+	if err := deleteSecrets(r); err != nil {
 		return nil, fmt.Errorf("remove the stored session: %w", err)
 	}
+	ix.keepServiceUser(r)
 	ix.remove(s.Environment)
 	if err := ix.save(); err != nil {
 		return nil, err

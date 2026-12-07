@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
@@ -43,5 +44,29 @@ func TestAuthLogoutCmd_NotLoggedIn_Succeeds(t *testing.T) {
 	// Assert
 	if err != nil {
 		t.Errorf("logout: %v, want nil", err)
+	}
+}
+
+func TestAuthLogoutCmd_ProvisionedToken_NamesServiceUser(t *testing.T) {
+	// Arrange
+	featureflags.SetCLIOverrideForTest(t, featureflags.OAuthLogin, true)
+	isolateAuth(t)
+	stubOAuthLogin(t)
+	setEnvironmentFlag(t, "https://abc12345.apps.dynatrace.com")
+	authLoginCmd.SetContext(context.Background())
+	if err := authLoginCmd.RunE(authLoginCmd, nil); err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	var err error
+
+	// Act
+	out := captureAuthOutput(t, func() { err = authLogoutCmd.RunE(authLogoutCmd, nil) })
+
+	// Assert
+	if err != nil {
+		t.Fatalf("logout: %v", err)
+	}
+	if !strings.Contains(out, "delete service user test-user") {
+		t.Errorf("logout does not say how to revoke the token:\n%s", out)
 	}
 }
