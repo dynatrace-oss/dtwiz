@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-09
+
 ### Added
 
 - `dtwiz analyze` lists .NET among the detected runtimes.
@@ -729,7 +731,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bootstrap install scripts (`scripts/install.sh`, `scripts/install.ps1`)
 - Embedded Go templates for Dynakube CR, OTel Collector config, and AWS config
 
-[Unreleased]: https://github.com/dynatrace-oss/dtwiz/compare/v1.17.0...HEAD
+[Unreleased]: https://github.com/dynatrace-oss/dtwiz/compare/v1.18.0...HEAD
+[1.18.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.14.0...v1.15.0
