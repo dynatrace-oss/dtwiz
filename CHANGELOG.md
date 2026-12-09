@@ -7,16 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- With the `dotnet-otel` flag on, `dtwiz install otel` finds the built library of .NET services in the artifacts output layout (`UseArtifactsOutput`) and by asking MSBuild, and reports a build that leaves no library instead of launching a missing file. xUnit v3/MSTest/NUnit/TUnit test projects, MAUI and mobile apps, and Aspire AppHost projects are no longer treated as services. Launched services each get their own listen address (the HTTP address of their `launchSettings.json` profile, or a free port when it is taken or missing) instead of all binding port 5000. For an Aspire app the services are not launched one by one; the manual steps say to start the AppHost with the instrumentation environment.
-
 ### Added
 
+- `dtwiz analyze` lists .NET among the detected runtimes.
 - `dtwiz uninstall gcp --dynatrace-only` removes only the Dynatrace connection and monitoring configuration, without `gcloud`, for a project that was deleted or is no longer accessible. The preview lists the GCP service accounts that stay behind. The uninstall guidance boxes point to it.
 - With the `dotnet-otel` flag on, selecting a .NET project in `dtwiz install otel` shows a plan (per-service framework and runtime prerequisite check) and, after confirmation, installs the latest OpenTelemetry .NET automatic instrumentation release (an existing installation is used as it is), verifies it against the release checksum (and the release attestation when the GitHub CLI is signed in) and installs it into `~/.opentelemetry/dotnet`. Target framework and self-contained settings are also read from the applicable `Directory.Build.props`. Services targeting a runtime older than .NET 10 are not instrumented automatically, because the current release does not attach to them; the Dynatrace .NET walkthrough follows for those.
-- With the `dotnet-otel` flag on, `dtwiz install otel` now also stops the project's running .NET processes (including a `dotnet watch` or `dotnet run` parent), builds services that need it, and launches every supported service with the OpenTelemetry .NET instrumentation active. Services start with dtwiz's environment (without Dynatrace credentials) and without `launchSettings.json`; their output goes to `~/.opentelemetry/dotnet-logs/`. The project list shows each project's target frameworks, and the preview states that every listed service is launched.
-- `dtwiz uninstall otel` removes what dtwiz added for .NET, without any feature flag: the instrumentation (`~/.opentelemetry/dotnet`), the service logs (`~/.opentelemetry/dotnet-logs`) and the record of launched services, and stops the services dtwiz launched. A process is stopped only when its PID and start time match what dtwiz recorded at launch, so a process you started yourself, even from the same library, is never touched. The preview lists everything, and your projects (`bin/`, `obj/`) are left alone. Services launched by an earlier build are not recorded and must be stopped manually.
+- With the `dotnet-otel` flag on, `dtwiz install otel` now also stops the project's running .NET processes (including a `dotnet watch` or `dotnet run` parent), builds services that need it, and launches every supported service with the OpenTelemetry .NET instrumentation active. Services start with dtwiz's environment (without Dynatrace credentials) and without `launchSettings.json` apart from the listen address; their output goes to `~/.opentelemetry/dotnet-logs/`. The project list shows each project's target frameworks, and the preview states that every listed service is launched.
+- With the `dotnet-otel` flag on, `dtwiz uninstall otel` removes what dtwiz added for .NET: the instrumentation (`~/.opentelemetry/dotnet`), the service logs (`~/.opentelemetry/dotnet-logs`) and the record of launched services, and stops the services dtwiz launched. A process is stopped only when its PID and start time match what dtwiz recorded at launch, so a process you started yourself, even from the same library, is never touched. The preview lists everything, and your projects (`bin/`, `obj/`) are left alone. Services launched by an earlier build are not recorded and must be stopped manually.
 
 ### Changed
 
@@ -28,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `dtwiz setup` and `dtwiz analyze` no longer report a logged-out `gcloud` as signed in. A `gcloud` warning was read as the account name, so `setup` suggested selecting a project instead of `gcloud auth login`; and a logged-out user with a project configured was offered GCP setup. GCP now counts as available only with an active account and project.
+- With the `dotnet-otel` flag on, `dtwiz install otel` finds the built library of .NET services in the artifacts output layout (`UseArtifactsOutput`) and by asking MSBuild, and reports a build that leaves no library instead of launching a missing file. xUnit v3/MSTest/NUnit/TUnit test projects, MAUI and mobile apps, and Aspire AppHost projects are no longer treated as services. Launched services each get their own listen address (the HTTP address of their `launchSettings.json` profile, or a free port when it is taken or missing) instead of all binding port 5000. For an Aspire app the services are not launched one by one; the manual steps say to start the AppHost with the instrumentation environment.
 
 ## [1.17.0] - 2026-11-30
 
