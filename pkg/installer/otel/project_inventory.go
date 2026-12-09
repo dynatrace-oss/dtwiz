@@ -153,7 +153,7 @@ func runtimesInScope(ids []RuntimeID) ([]runtimeInfo, error) {
 		}
 	}
 	var scoped []runtimeInfo
-	for _, rt := range detectAvailableRuntimes() {
+	for _, rt := range runtimeTableFn() {
 		if rt.enabled && (len(ids) == 0 || slices.Contains(ids, rt.id)) {
 			scoped = append(scoped, rt)
 		}

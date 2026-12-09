@@ -205,7 +205,7 @@ dtwiz install otel-python --project ./my-python-app
 
 ### `--runtime <id>`
 
-On `install otel`, selects the runtime of the `--project` directory instead of inferring it, for example when one directory holds both a Node.js and a Python project. Accepted values, matched exactly: `python`, `java`, `nodejs`, `go` (plus `dotnet` while `DTWIZ_DOTNET_OTEL=true`). Requires `--project`.
+On `install otel`, selects the runtime of the `--project` directory instead of inferring it, for example when one directory holds both a Node.js and a Python project. Accepted values, matched exactly: `python`, `java`, `nodejs`, `go`, `dotnet`. Requires `--project`.
 
 ```bash
 dtwiz install otel --project ./api --runtime python

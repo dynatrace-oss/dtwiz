@@ -4,8 +4,6 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 )
 
 func TestResolveProjectRuntime(t *testing.T) {
@@ -14,23 +12,20 @@ func TestResolveProjectRuntime(t *testing.T) {
 		files       map[string]string
 		noProject   bool
 		runtimeFlag string
-		dotNet      bool
 		want        RuntimeID
 		wantErr     error
 		wantErrText string
 	}{
 		{name: "no runtime flag", files: map[string]string{"pom.xml": ""}, runtimeFlag: "", want: ""},
 		{name: "runtime without project", noProject: true, runtimeFlag: "java", wantErr: ErrRuntimeRequiresProject},
-		{name: "wrong case", files: map[string]string{"requirements.txt": ""}, runtimeFlag: "Python", wantErrText: `unknown runtime "Python" (valid: python, java, nodejs, go)`},
+		{name: "wrong case", files: map[string]string{"requirements.txt": ""}, runtimeFlag: "Python", wantErrText: `unknown runtime "Python" (` + validRuntimesText + `)`},
 		{name: "more than one value", files: map[string]string{"pom.xml": ""}, runtimeFlag: "java,go", wantErr: ErrRuntimeSingleValue},
-		{name: "dotnet while flag off", files: map[string]string{"App.csproj": ""}, runtimeFlag: "dotnet", wantErrText: `unknown runtime "dotnet" (valid: python, java, nodejs, go)`},
 		{name: "two runtimes resolved to python", files: map[string]string{"package.json": "{}", "requirements.txt": ""}, runtimeFlag: "python", want: RuntimePython},
-		{name: "dotnet overrides node precedence", files: map[string]string{"package.json": "{}", "App.csproj": ""}, runtimeFlag: "dotnet", dotNet: true, want: RuntimeDotNet},
+		{name: "dotnet overrides node precedence", files: map[string]string{"package.json": "{}", "App.csproj": ""}, runtimeFlag: "dotnet", want: RuntimeDotNet},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, tt.dotNet)
 			project := ""
 			if !tt.noProject {
 				project = t.TempDir()
