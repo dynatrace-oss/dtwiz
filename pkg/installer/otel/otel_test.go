@@ -1698,7 +1698,6 @@ func setupDotNetInstall(t *testing.T, projectFile, content string) (string, *boo
 	stubActivation(t)
 	stubRoutePreview(t)
 	tmpDir := setupAutoConfirmedTempInstall(t)
-	featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, true)
 
 	projectDir := filepath.Join(tmpDir, "app")
 	writeDotNetFile(t, projectDir, projectFile, content)
@@ -1831,27 +1830,5 @@ func TestInstallOtelCollectorWithProject_DotNet_NothingInstrumentableGoesToManua
 	}
 	if !strings.Contains(out, "Skipped: Legacy (.NET Framework, not supported yet)") {
 		t.Errorf("output should list the skipped service:\n%s", out)
-	}
-}
-
-func TestInstallOtelCollectorWithProject_DotNet_FlagOffIsNotInferred(t *testing.T) {
-	// Arrange
-	projectDir, _ := setupDotNetInstall(t, "Api.csproj", dotNetWebNet10)
-	featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, false)
-	fake := &fakeDotnetInstaller{}
-	stubDotnetInstaller(t, fake)
-
-	// Act
-	var err error
-	captureAll(t, func() {
-		_, err = InstallOtelCollectorWithProject("https://env.example.com", "tok", "dt0s16.test", projectDir, false)
-	})
-
-	// Assert
-	if err == nil || !strings.Contains(err.Error(), "could not detect runtime") {
-		t.Errorf("error = %v, want a runtime detection error", err)
-	}
-	if fake.installs != 0 {
-		t.Errorf("Install called %d times with the flag off", fake.installs)
 	}
 }

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/test/helpers"
 )
 
@@ -30,11 +29,6 @@ func scannedBaseNames(projects []ScannedProject) []string {
 	}
 	sort.Strings(names)
 	return names
-}
-
-func disableDotNet(t *testing.T) {
-	t.Helper()
-	featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, false)
 }
 
 const dotNetLib = `<Project Sdk="Microsoft.NET.Sdk"/>`
@@ -156,53 +150,6 @@ func TestDetectDotNetProjects_NoDotnetToolchainNeeded(t *testing.T) {
 	}
 }
 
-func TestDetectAvailableRuntimes_DotNetGatedByFlag(t *testing.T) {
-	tests := []struct {
-		name string
-		on   bool
-	}{{"flag off", false}, {"flag on", true}}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, tt.on)
-
-			// Act
-			runtimes := detectAvailableRuntimes()
-
-			// Assert
-			for _, rt := range runtimes {
-				if rt.name == dotNetRuntimeName {
-					if rt.enabled != tt.on {
-						t.Errorf(".NET enabled = %v, want %v", rt.enabled, tt.on)
-					}
-					return
-				}
-			}
-			t.Error(".NET runtime not registered")
-		})
-	}
-}
-
-func TestDetectAllProjects_FlagOffRunsNoDotNetScan(t *testing.T) {
-	// Arrange
-	disableDotNet(t)
-	scanned := false
-	rt := detectAvailableRuntimes()
-	for i := range rt {
-		if rt[i].name == dotNetRuntimeName {
-			rt[i].detect = func([]string) []detectedProject { scanned = true; return nil }
-		}
-	}
-
-	// Act
-	detectAllProjects(rt[len(rt)-1:], nil)
-
-	// Assert
-	if scanned {
-		t.Error("the .NET scan ran with the flag off")
-	}
-}
-
 func TestDetectDotNetRuntimeProjects_ListsProjectWithPIDs(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
@@ -250,19 +197,16 @@ func TestDetectDotNetRuntimeProjects_ProcessScanFailureStillListsProjects(t *tes
 func TestInferRuntimeFromPath_DotNet(t *testing.T) {
 	tests := []struct {
 		name  string
-		on    bool
 		files []string
 		want  string
 	}{
-		{"flag off", false, []string{"Api.csproj"}, ""},
-		{"flag on", true, []string{"Api.csproj"}, dotNetRuntimeName},
-		{"flag on, solution", true, []string{"App.sln"}, dotNetRuntimeName},
-		{"package.json beats csproj", true, []string{"package.json", "Api.csproj"}, "Node.js"},
+		{"project file", []string{"Api.csproj"}, dotNetRuntimeName},
+		{"solution", []string{"App.sln"}, dotNetRuntimeName},
+		{"package.json beats csproj", []string{"package.json", "Api.csproj"}, "Node.js"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, tt.on)
 			dir := t.TempDir()
 			for _, f := range tt.files {
 				writeDotNetFile(t, dir, f, "")
@@ -279,29 +223,15 @@ func TestInferRuntimeFromPath_DotNet(t *testing.T) {
 	}
 }
 
-func TestActiveManualLanguages_DotNetOfferedOnlyWhileFlagOff(t *testing.T) {
-	tests := []struct {
-		name string
-		on   bool
-		want bool
-	}{{"flag off", false, true}, {"flag on", true, false}}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, tt.on)
+func TestActiveManualLanguages_DotNetNotOffered(t *testing.T) {
+	// Act
+	langs := activeManualLanguages()
 
-			// Act
-			langs := activeManualLanguages()
-
-			// Assert
-			found := false
-			for _, l := range langs {
-				found = found || l.URLSlug == dotNetManualSlug
-			}
-			if found != tt.want {
-				t.Errorf(".NET in manual languages = %v, want %v", found, tt.want)
-			}
-		})
+	// Assert
+	for _, l := range langs {
+		if l.URLSlug == dotNetManualSlug {
+			t.Error(".NET is detected as a project and must not be offered as a manual language")
+		}
 	}
 }
 
