@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- When `dtwiz install azure` or `install gcp` stops partway, the cleanup hint for the Dynatrace connection now reads `dtctl delete <azure|gcp> connection "<name>"`. It suggested a `--name` flag that `dtctl` does not have, so the printed command failed.
+
 ## [1.18.0] - 2026-12-09
 
 ### Added

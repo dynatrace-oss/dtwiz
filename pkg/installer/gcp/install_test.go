@@ -453,8 +453,8 @@ func TestGCPStep5FailsAllCleanupHints(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error from step 5, got nil")
 	}
-	if !strings.Contains(out, "dtctl delete gcp connection") {
-		t.Errorf("expected DT connection cleanup hint; got:\n%s", out)
+	if !strings.Contains(out, `dtctl delete gcp connection "`) {
+		t.Errorf("expected DT connection cleanup hint with positional name; got:\n%s", out)
 	}
 	if !strings.Contains(out, "gcloud iam service-accounts delete") {
 		t.Errorf("expected service account cleanup hint; got:\n%s", out)
