@@ -5,7 +5,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/analyzeprojects"
 )
@@ -53,25 +52,13 @@ func runAnalyzeProjects(w io.Writer) error {
 	return analyzeprojects.RenderText(w, inventory)
 }
 
-// runtimeFlagUsage lists the currently valid runtime identifiers, so the help
-// text only shows feature-flagged runtimes while their flag is on.
+// runtimeFlagUsage appends the valid runtime identifiers to a --runtime usage text.
 func runtimeFlagUsage(prefix string) string {
 	return prefix + ": " + otel.FormatRuntimeIDs(otel.ActiveRuntimeIDs())
 }
 
-const analyzeProjectsRuntimeUsage = "comma-separated runtimes to list"
-
 func init() {
 	analyzeProjectsCmd.Flags().StringVar(&analyzeProjectsDir, "dir", "", "directory to scan (default: working directory)")
-	analyzeProjectsCmd.Flags().StringVar(&analyzeProjectsRuntime, "runtime", "", runtimeFlagUsage(analyzeProjectsRuntimeUsage))
+	analyzeProjectsCmd.Flags().StringVar(&analyzeProjectsRuntime, "runtime", "", runtimeFlagUsage("comma-separated runtimes to list"))
 	analyzeCmd.AddCommand(analyzeProjectsCmd)
-
-	// PersistentPreRun doesn't run for --help, so resolve feature flags here to
-	// list only the runtimes that are currently valid. Rendering is delegated to
-	// the root help func so its behavior (help event) is kept.
-	analyzeCmd.SetHelpFunc(func(cmd *cobra.Command, args []string) {
-		featureflags.ApplyCLIOverrides(cmd.Flags())
-		analyzeProjectsCmd.Flags().Lookup("runtime").Usage = runtimeFlagUsage(analyzeProjectsRuntimeUsage)
-		cmd.Root().HelpFunc()(cmd, args)
-	})
 }
