@@ -161,14 +161,14 @@ func (in *Installer) swap(content, staging string) error {
 	previous := filepath.Join(staging, "previous")
 	hadPrevious := false
 	if _, err := os.Stat(in.Root); err == nil {
-		if err := os.Rename(in.Root, previous); err != nil {
+		if err := renameWithRetry(in.Root, previous); err != nil {
 			return err
 		}
 		hadPrevious = true
 	}
-	if err := os.Rename(content, in.Root); err != nil {
+	if err := renameWithRetry(content, in.Root); err != nil {
 		if hadPrevious {
-			if rerr := os.Rename(previous, in.Root); rerr != nil {
+			if rerr := renameWithRetry(previous, in.Root); rerr != nil {
 				return fmt.Errorf("%w (restoring the previous installation also failed: %v)", err, rerr)
 			}
 		}
