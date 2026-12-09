@@ -9,8 +9,8 @@ Current state that shapes the approach:
 - All project detection lives in `pkg/installer/otel`, unexported: `detectAvailableRuntimes()` defines the runtimes, `detectAllProjects(runtimes, roots)` checks each runtime's binary and fans out the per-runtime detectors, and every detector ends in `scanProjectDirs(markers, excludes, roots)`.
 - `detectAllProjects` both decides availability and prints the `Skipping <runtime> instrumentation` lines to stdout. Unavailable runtimes are not scanned at all.
 - `scanProjectDirs` always appends `~/.dtwiz/examples/` to the roots it is given. Its only caller chain into a scan is `InstallOtelCollectorWithProject`, via `selectScanRoots()`.
-- `inferRuntimeFromPath` checks top-level markers in the order Java, Node.js, Python, Go, .NET (flag-gated). Runtimes are identified internally by display strings (`"Python"`, `"Node.js"`, `dotNetRuntimeName`), which `createRuntimePlan` switches on.
-- `cmd/analyze.go` is a leaf with a local `--json` flag; it does not override root's `PersistentPreRun`, so feature flags are already applied for any subcommand.
+- `inferRuntimeFromPath` checks top-level markers in the order Java, Node.js, Python, Go, .NET. Runtimes are identified internally by display strings (`"Python"`, `"Node.js"`, `dotNetRuntimeName`), which `createRuntimePlan` switches on.
+- `cmd/analyze.go` is a leaf with a local `--json` flag; it does not override root's `PersistentPreRun`.
 - `pkg/analyzer` does not import `pkg/installer/otel`; the cheap cwd-only `project_techs` detection stays there and is untouched.
 
 ## Goals / Non-Goals
@@ -86,9 +86,9 @@ type InventoryProject struct {
 
 `DetectProjects` sorts `Projects` by path, then runtime identifier, so both renderers inherit the same order. Statuses are enums in the domain; their string forms (`instrumentable`, `manual_steps`, `runtime_unavailable`) live in the JSON renderer.
 
-The status names describe the outcome of the install command, not the maturity of a runtime's support. *Alternative:* `detection_only` for .NET (rejected: it stops being true once `add-dotnet-otel-plan-and-install` makes `install otel` install the .NET instrumentation, while "ends in manual steps" stays true until launching ships in .NET step 4). Which status a runtime gets is a property in the runtime table, so step 4 changes one entry.
+The status names describe the outcome of the install command, not the maturity of a runtime's support. *Alternative:* `detection_only` (rejected: it describes a stage of a runtime's support, which stops being true as that support grows; the install outcome does not). Which status a runtime gets is a property in the runtime table (`endsInManualSteps`), so a runtime that gains or loses automatic instrumentation changes one entry. Today every runtime is `Instrumentable` when its toolchain is usable. `ManualSteps` stays defined for runtimes added later whose install ends in manual steps.
 
-`runtimeInfo` gains an `id RuntimeID` field; the internal display strings stay as they are so `createRuntimePlan` and the install flow are untouched. A single table maps identifier to `runtimeInfo`, which is also the source of the documented set and of the "valid: ..." error text. The set of active identifiers is computed at call time from the feature flags: `dotnet` is included only while `DotNetOtel` is on, so with the flag off it is indistinguishable from any other unknown value.
+`runtimeInfo` gains an `id RuntimeID` field; the internal display strings stay as they are so `createRuntimePlan` and the install flow are untouched. A single table maps identifier to `runtimeInfo`, which is also the source of the documented set and of the "valid: ..." error text.
 
 ### D3: Availability becomes data
 
@@ -97,9 +97,9 @@ The binary check inside `detectAllProjects` is extracted into `checkRuntimeAvail
 - `reason` is the short form used by the inventory (`python3 not found on PATH`).
 - `message` is today's full "Skipping ..." line, which `detectAllProjects` keeps printing for `install otel`, so that output is unchanged.
 
-`exec.LookPath` in that check goes through a package-level function variable (like `goLookPath`) so tests can stub availability.
+`exec.LookPath` in that check goes through a package-level function variable (like `goLookPath`) so tests can stub availability. A runtime without a binary check (empty `binName`) is always available; its plan reports a missing toolchain through its own prerequisite check, so the inventory keeps its `install_command`.
 
-`DetectProjects` calls the detector for every runtime in scope regardless of availability, then sets `Status = RuntimeUnavailable` for projects of unavailable runtimes. .NET projects get `ManualSteps`. It never writes to stdout.
+`DetectProjects` calls the detector for every runtime in scope regardless of availability, then sets `Status = RuntimeUnavailable` for projects of unavailable runtimes, `ManualSteps` for runtimes marked `endsInManualSteps` (none today), and `Instrumentable` otherwise. It never writes to stdout.
 
 ### D4: Bundled examples root moves to root selection
 
@@ -109,10 +109,10 @@ The binary check inside `detectAllProjects` is extracted into `checkRuntimeAvail
 
 The domain returns typed errors so `cmd` stays free of message logic:
 
-- `UnknownRuntimeError{Value string; Valid []RuntimeID}` → `unknown runtime "<v>" (valid: <active identifiers>)`, e.g. `python, java, nodejs, go` with `DotNetOtel` off
+- `UnknownRuntimeError{Value string; Valid []RuntimeID}` → `unknown runtime "<v>" (valid: python, java, nodejs, go, dotnet)`
 - directory missing → `directory not found: <path>`
 
-There is deliberately no separate "feature disabled" error: a gated runtime with its flag off is simply not in the active set. `ParseRuntimeFilter` splits on `,`, rejects empty elements, deduplicates, and validates against the active set. `ParseRuntime` additionally rejects a comma (`--runtime takes a single value`).
+`ParseRuntimeFilter` splits on `,`, rejects empty elements, deduplicates, and validates against the identifier set. `ParseRuntime` additionally rejects a comma (`--runtime takes a single value`).
 
 Cobra prints returned errors to stderr and `cmd.Execute()` exits 1, which yields the spec's exit codes without extra handling.
 
@@ -128,7 +128,7 @@ Cobra prints returned errors to stderr and `cmd.Execute()` exits 1, which yields
 - `analyzeCmd` keeps its `RunE` and `Args: cobra.NoArgs`; `analyzeProjectsCmd` is added as a child with `Args: cobra.NoArgs`. Cobra resolves the subcommand before the parent's `Args` check.
 - `--json` moves to `analyzeCmd.PersistentFlags()`; `analyzeJSON` stays a package-level variable shared by both handlers (same pattern as `--dry-run`).
 - `analyze`'s `Long` text mentions `analyze projects` so it shows up from `dtwiz analyze --help`.
-- The `--runtime` usage text lists the active identifiers. `PersistentPreRun` does not run for `--help`, so, as `installCmd` already does, `analyzeCmd` and `installCmd` set a help func that calls `featureflags.ApplyCLIOverrides` and refreshes the `--runtime` usage text before rendering help.
+- The `--runtime` usage text lists the identifier set. The set is fixed, so the usage text is set once when the flag is registered; no help func is needed to refresh it.
 - Self-monitoring: `fireCompletedEvent(cmd, err)`; the existing parent/child mapping yields `command=analyze, method=projects`.
 
 ### D8: Rendering details
@@ -141,15 +141,6 @@ Cobra prints returned errors to stderr and `cmd.Execute()` exits 1, which yields
 ### D9: AGENTS.md convention
 
 The CLI conventions gain one line: a parent command may also be runnable (own `RunE`, `Args: cobra.NoArgs`) when the bare verb is meaningful on its own, as with `analyze`.
-
-### D10: Coordination with `add-dotnet-otel-plan-and-install`
-
-That sibling change (.NET steps 2 and 3) is in flight and touches the same code:
-
-- Its task 5.4 replaces `showDotNetStep1Outcome` in the selection flow and adds the .NET case to `createRuntimePlan` in `pkg/installer/otel/otel.go`. D6 edits `InstallOtelCollectorWithProject` in the same file, including the `--project` branch, which has its own .NET path that also calls `showDotNetStep1Outcome`. Neither change depends on the other's logic; whichever lands second resolves the conflict and keeps both behaviors. The sibling's 5.4 should also cover the `--project` branch; that is its concern, noted here so it is not lost.
-- With the sibling landed, `install otel --project <path> --runtime dotnet` builds the .NET plan instead of showing the step-1 outcome. The inventory's `manual_steps` status stays correct, since the sibling's flow still ends in the manual-steps outcome.
-- Both keep .NET projects listed when `dotnet` is missing (the sibling reports it through its prerequisite check), so the inventory keeps reporting `dotnet` as available and keeps the `install_command`.
-- The umbrella spec's "selection by path" requirement (in `add-dotnet-otel-instrumentation`, not yet in the main specs) describes inference with marker precedence; `--runtime dotnet` deliberately bypasses that precedence, as stated in the `project-flag` delta.
 
 ## Risks / Trade-offs
 

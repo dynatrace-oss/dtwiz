@@ -18,6 +18,9 @@ const (
 	RuntimeDotNet RuntimeID = "dotnet"
 )
 
+// runtimeTableFn returns the runtime table. Overridable in tests.
+var runtimeTableFn = detectAvailableRuntimes
+
 // ErrRuntimeSingleValue is returned when a single runtime is expected but a
 // comma-separated list was given.
 var ErrRuntimeSingleValue = errors.New("--runtime takes a single value")
@@ -32,12 +35,12 @@ func (e *UnknownRuntimeError) Error() string {
 	return fmt.Sprintf("unknown runtime %q (valid: %s)", e.Value, FormatRuntimeIDs(e.Valid))
 }
 
-// ActiveRuntimeIDs returns the runtime identifiers that are currently valid, in
-// their documented order. Runtimes gated by a feature flag that is off are not
-// part of the set.
+// ActiveRuntimeIDs returns the identifiers of the enabled runtimes, in their
+// documented order.
 func ActiveRuntimeIDs() []RuntimeID {
-	ids := make([]RuntimeID, 0, 5)
-	for _, rt := range detectAvailableRuntimes() {
+	runtimes := runtimeTableFn()
+	ids := make([]RuntimeID, 0, len(runtimes))
+	for _, rt := range runtimes {
 		if rt.enabled {
 			ids = append(ids, rt.id)
 		}
@@ -56,7 +59,7 @@ func FormatRuntimeIDs(ids []RuntimeID) string {
 
 // activeRuntime returns the runtime definition for id when id is active.
 func activeRuntime(id RuntimeID) (runtimeInfo, bool) {
-	for _, rt := range detectAvailableRuntimes() {
+	for _, rt := range runtimeTableFn() {
 		if rt.enabled && rt.id == id {
 			return rt, true
 		}

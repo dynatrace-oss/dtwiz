@@ -3,34 +3,21 @@ package otel
 import (
 	"errors"
 	"reflect"
-	"strings"
 	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 )
 
+const validRuntimesText = "valid: python, java, nodejs, go, dotnet"
+
 func TestActiveRuntimeIDs(t *testing.T) {
-	tests := []struct {
-		name   string
-		dotNet bool
-		want   []RuntimeID
-	}{
-		{"dotnet flag off", false, []RuntimeID{RuntimePython, RuntimeJava, RuntimeNodeJS, RuntimeGo}},
-		{"dotnet flag on", true, []RuntimeID{RuntimePython, RuntimeJava, RuntimeNodeJS, RuntimeGo, RuntimeDotNet}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, tt.dotNet)
+	// Arrange
+	want := []RuntimeID{RuntimePython, RuntimeJava, RuntimeNodeJS, RuntimeGo, RuntimeDotNet}
 
-			// Act
-			got := ActiveRuntimeIDs()
+	// Act
+	got := ActiveRuntimeIDs()
 
-			// Assert
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("ActiveRuntimeIDs() = %v, want %v", got, tt.want)
-			}
-		})
+	// Assert
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ActiveRuntimeIDs() = %v, want %v", got, want)
 	}
 }
 
@@ -38,25 +25,19 @@ func TestParseRuntimeFilter(t *testing.T) {
 	tests := []struct {
 		name        string
 		value       string
-		dotNet      bool
 		want        []RuntimeID
 		wantErrText string
 	}{
 		{name: "empty means no filter", value: "", want: nil},
 		{name: "two runtimes", value: "java,go", want: []RuntimeID{RuntimeJava, RuntimeGo}},
 		{name: "duplicates collapsed", value: "java,java", want: []RuntimeID{RuntimeJava}},
-		{name: "wrong case rejected", value: "JAVA", wantErrText: `unknown runtime "JAVA" (valid: python, java, nodejs, go)`},
-		{name: "alias rejected", value: "golang", wantErrText: `unknown runtime "golang" (valid: python, java, nodejs, go)`},
-		{name: "empty element rejected", value: "java,", wantErrText: `unknown runtime "" (valid: python, java, nodejs, go)`},
-		{name: "dotnet rejected while flag off", value: "dotnet", wantErrText: `unknown runtime "dotnet" (valid: python, java, nodejs, go)`},
-		{name: "dotnet accepted while flag on", value: "dotnet", dotNet: true, want: []RuntimeID{RuntimeDotNet}},
-		{name: "valid list includes dotnet while flag on", value: "ruby", dotNet: true, wantErrText: `unknown runtime "ruby" (valid: python, java, nodejs, go, dotnet)`},
+		{name: "dotnet accepted", value: "dotnet", want: []RuntimeID{RuntimeDotNet}},
+		{name: "wrong case rejected", value: "JAVA", wantErrText: `unknown runtime "JAVA" (` + validRuntimesText + `)`},
+		{name: "alias rejected", value: "golang", wantErrText: `unknown runtime "golang" (` + validRuntimesText + `)`},
+		{name: "empty element rejected", value: "java,", wantErrText: `unknown runtime "" (` + validRuntimesText + `)`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, tt.dotNet)
-
 			// Act
 			got, err := ParseRuntimeFilter(tt.value)
 
@@ -64,10 +45,7 @@ func TestParseRuntimeFilter(t *testing.T) {
 			if tt.wantErrText != "" {
 				var unknown *UnknownRuntimeError
 				if !errors.As(err, &unknown) || err.Error() != tt.wantErrText {
-					t.Fatalf("ParseRuntimeFilter(%q) error = %v, want %q", tt.value, err, tt.wantErrText)
-				}
-				if strings.Contains(err.Error(), "dotnet-otel") || strings.Contains(err.Error(), "DTWIZ_DOTNET_OTEL") {
-					t.Errorf("error must not mention the feature flag: %v", err)
+					t.Errorf("ParseRuntimeFilter(%q) error = %v, want %q", tt.value, err, tt.wantErrText)
 				}
 				return
 			}
@@ -90,15 +68,13 @@ func TestParseRuntime(t *testing.T) {
 		wantErrText string
 	}{
 		{name: "single value", value: "python", want: RuntimePython},
+		{name: "dotnet accepted", value: "dotnet", want: RuntimeDotNet},
 		{name: "list rejected", value: "java,go", wantErr: ErrRuntimeSingleValue},
-		{name: "wrong case rejected", value: "Python", wantErrText: `unknown runtime "Python" (valid: python, java, nodejs, go)`},
-		{name: "empty rejected", value: "", wantErrText: `unknown runtime "" (valid: python, java, nodejs, go)`},
+		{name: "wrong case rejected", value: "Python", wantErrText: `unknown runtime "Python" (` + validRuntimesText + `)`},
+		{name: "empty rejected", value: "", wantErrText: `unknown runtime "" (` + validRuntimesText + `)`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, false)
-
 			// Act
 			got, err := ParseRuntime(tt.value)
 

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/test/helpers"
 )
 
@@ -41,7 +40,6 @@ func runtimeIDs(inv ProjectInventory) []RuntimeID {
 
 func TestDetectProjects_DefaultRootIsWorkingDirectory(t *testing.T) {
 	// Arrange
-	featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, false)
 	stubRuntimeToolchain(t, allToolchains, true)
 	cwd := t.TempDir()
 	writeTree(t, cwd, map[string]string{"gateway/go.mod": "module example.com/gateway\n"})
@@ -237,46 +235,61 @@ func TestDetectProjects_UnavailableRuntimeOutsideFilterIsAbsent(t *testing.T) {
 	}
 }
 
-func TestDetectProjects_DotNetFollowsFeatureFlag(t *testing.T) {
-	tests := []struct {
-		name         string
-		dotNet       bool
-		wantProjects int
-	}{
-		{"flag off hides dotnet", false, 0},
-		{"flag on lists dotnet as manual steps", true, 1},
+func TestDetectProjects_DotNetProjectIsInstrumentable(t *testing.T) {
+	// Arrange
+	stubRuntimeToolchain(t, allToolchains, true)
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{"legacy/Legacy.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\"/>"})
+
+	// Act
+	inv, err := DetectProjects(ProjectQuery{Dir: dir, Runtimes: []RuntimeID{RuntimeDotNet}})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, tt.dotNet)
-			stubRuntimeToolchain(t, allToolchains, true)
-			dir := t.TempDir()
-			writeTree(t, dir, map[string]string{"legacy/Legacy.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\"/>"})
+	want := []string{"dotnet " + filepath.Join(realPath(t, dir), "legacy")}
+	if !reflect.DeepEqual(projectKeys(inv), want) {
+		t.Fatalf("projects = %v, want %v", projectKeys(inv), want)
+	}
+	if inv.Projects[0].Status != Instrumentable {
+		t.Errorf("status = %v, want Instrumentable", inv.Projects[0].Status)
+	}
+	if !slicesContainsID(runtimeIDs(inv), RuntimeDotNet) {
+		t.Errorf("runtimes = %v, want dotnet reported", runtimeIDs(inv))
+	}
+}
 
-			// Act
-			inv, err := DetectProjects(ProjectQuery{Dir: dir})
+func TestDetectProjects_ManualStepsRuntime(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	projectDir := filepath.Join(dir, "app")
+	origTable := runtimeTableFn
+	t.Cleanup(func() { runtimeTableFn = origTable })
+	runtimeTableFn = func() []runtimeInfo {
+		return []runtimeInfo{{
+			id: RuntimePython, name: "Python", enabled: true, endsInManualSteps: true,
+			detect: func([]string) []detectedProject {
+				return []detectedProject{{ScannedProject: ScannedProject{Path: projectDir, Markers: []string{"marker"}}}}
+			},
+		}}
+	}
 
-			// Assert
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if len(inv.Projects) != tt.wantProjects {
-				t.Fatalf("projects = %v, want %d", projectKeys(inv), tt.wantProjects)
-			}
-			if reported := slicesContainsID(runtimeIDs(inv), RuntimeDotNet); reported != tt.dotNet {
-				t.Errorf("runtimes = %v, dotnet reported = %v, want %v", runtimeIDs(inv), reported, tt.dotNet)
-			}
-			if tt.dotNet && inv.Projects[0].Status != ManualSteps {
-				t.Errorf("status = %v, want ManualSteps", inv.Projects[0].Status)
-			}
-		})
+	// Act
+	inv, err := DetectProjects(ProjectQuery{Dir: dir})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(inv.Projects) != 1 || inv.Projects[0].Status != ManualSteps {
+		t.Errorf("projects = %+v, want one project with status ManualSteps", inv.Projects)
 	}
 }
 
 func slicesContainsID(ids []RuntimeID, id RuntimeID) bool {
-	for _, x := range ids {
-		if x == id {
+	for _, candidate := range ids {
+		if candidate == id {
 			return true
 		}
 	}
@@ -347,15 +360,15 @@ func TestDetectProjects_WritesNothingToStdout(t *testing.T) {
 	}
 }
 
-func TestDetectProjects_InactiveRuntimeRejected(t *testing.T) {
+func TestDetectProjects_UnknownRuntimeRejected(t *testing.T) {
 	// Arrange
-	featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, false)
+	dir := t.TempDir()
 
 	// Act
-	_, err := DetectProjects(ProjectQuery{Dir: t.TempDir(), Runtimes: []RuntimeID{RuntimeDotNet}})
+	_, err := DetectProjects(ProjectQuery{Dir: dir, Runtimes: []RuntimeID{"ruby"}})
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), `unknown runtime "dotnet"`) {
+	if err == nil || !strings.Contains(err.Error(), `unknown runtime "ruby"`) {
 		t.Errorf("error = %v, want unknown runtime", err)
 	}
 }

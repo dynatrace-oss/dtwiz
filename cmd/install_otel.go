@@ -73,10 +73,8 @@ func finishStandaloneOtelInstall(cmd *cobra.Command, envURL, platformTok string,
 var otelProject string
 var otelRuntime string
 
-const installOtelRuntimeUsage = "runtime of the --project directory, instead of inferring it"
-
 func init() {
 	installOtelCmd.Flags().StringVar(&otelProject, "project", "", "path to the project to instrument (skips interactive scan)")
-	installOtelCmd.Flags().StringVar(&otelRuntime, "runtime", "", runtimeFlagUsage(installOtelRuntimeUsage))
+	installOtelCmd.Flags().StringVar(&otelRuntime, "runtime", "", runtimeFlagUsage("runtime of the --project directory, instead of inferring it"))
 	installCmd.AddCommand(installOtelCmd)
 }

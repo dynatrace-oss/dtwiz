@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 	"github.com/dynatrace-oss/dtwiz/pkg/selfmonitoring"
@@ -190,39 +189,18 @@ func TestInstallOtelCmd_RuntimeWithoutProjectFailsBeforeCredentials(t *testing.T
 	}
 }
 
-func TestInstallOtelCmd_RuntimeHelpListsDotNetOnlyWithFlag(t *testing.T) {
-	tests := []struct {
-		name   string
-		dotNet bool
-	}{
-		{"flag off", false},
-		{"flag on", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			captureEvents(t)
-			featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, tt.dotNet)
-			var buf bytes.Buffer
-			installOtelCmd.SetOut(&buf)
-			t.Cleanup(func() { installOtelCmd.SetOut(nil) })
+func TestInstallOtelCmd_RuntimeHelpListsAllRuntimes(t *testing.T) {
+	// Arrange
+	captureEvents(t)
+	var buf bytes.Buffer
+	installOtelCmd.SetOut(&buf)
+	t.Cleanup(func() { installOtelCmd.SetOut(nil) })
 
-			// Act
-			installCmd.HelpFunc()(installOtelCmd, nil)
+	// Act
+	installCmd.HelpFunc()(installOtelCmd, nil)
 
-			// Assert
-			line := ""
-			for _, l := range strings.Split(buf.String(), "\n") {
-				if strings.Contains(l, "--runtime string") {
-					line = l
-				}
-			}
-			if !strings.Contains(line, "python, java, nodejs, go") {
-				t.Fatalf("--runtime usage missing identifiers, help:\n%s", buf.String())
-			}
-			if strings.Contains(line, "dotnet") != tt.dotNet {
-				t.Errorf("--runtime usage = %q, want dotnet listed = %v", line, tt.dotNet)
-			}
-		})
+	// Assert
+	if line := runtimeUsageLine(buf.String()); !strings.Contains(line, "python, java, nodejs, go, dotnet") {
+		t.Errorf("--runtime usage = %q, want all five identifiers; help:\n%s", line, buf.String())
 	}
 }

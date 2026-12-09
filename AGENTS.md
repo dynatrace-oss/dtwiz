@@ -14,7 +14,7 @@ dtwiz analyze [--json]       # detect platform, containers, K8s, agents, cloud, 
 dtwiz analyze projects [--dir <path>] [--runtime <id>[,<id>...]] [--json]
                              # list OTel-instrumentable projects below cwd (or --dir);
                              # read-only, no credentials, never prompts
-                             # ids: python | java | nodejs | go | dotnet (dotnet only with DTWIZ_DOTNET_OTEL)
+                             # ids: python | java | nodejs | go | dotnet
 dtwiz recommend [--json]     # ranked ingestion recommendations
 dtwiz status                 # connection status + system analysis
 dtwiz watch [--from <time>] [--exit-on-data]
