@@ -296,8 +296,9 @@ func detectAvailableRuntimes() []runtimeInfo {
 		{name: "Java", binName: "java", enabled: true, detect: detectJavaRuntimeProjects},
 		{name: "Node.js", binName: "node", enabled: true, detect: detectNodeRuntimeProjects},
 		{name: "Go", binName: "go", enabled: true, detect: detectGoRuntimeProjects},
-		// Listed even when `dotnet` is not installed (empty binName): step 1 only detects.
-		{name: dotNetRuntimeName, binName: "", enabled: featureflags.IsEnabled(featureflags.DotNetOtel), detect: detectDotNetRuntimeProjects},
+		// Listed even when `dotnet` is not installed (empty binName): the SDK
+		// requirement is checked per service in the instrumentation plan.
+		{name: dotNetRuntimeName, binName: "", enabled: true, detect: detectDotNetRuntimeProjects},
 	}
 }
 
@@ -426,13 +427,12 @@ var manualLanguages = []manualLanguageEntry{
 }
 
 // activeManualLanguages returns the manual-instruction languages offered to the
-// user. Go is dropped because it is auto-instrumented; .NET is dropped while
-// its project detection is enabled, since it is then offered as a detected project.
+// user. Go and .NET are dropped because they are auto-instrumented and offered
+// as detected projects.
 func activeManualLanguages() []manualLanguageEntry {
-	dotNetDetected := featureflags.IsEnabled(featureflags.DotNetOtel)
 	langs := make([]manualLanguageEntry, 0, len(manualLanguages))
 	for _, lang := range manualLanguages {
-		if lang.URLSlug == "go" || (lang.URLSlug == dotNetManualSlug && dotNetDetected) {
+		if lang.URLSlug == "go" || lang.URLSlug == dotNetManualSlug {
 			continue
 		}
 		langs = append(langs, lang)
@@ -554,7 +554,7 @@ func inferRuntimeFromPath(path string) string {
 	if hasFile("go.mod") {
 		return "Go"
 	}
-	if featureflags.IsEnabled(featureflags.DotNetOtel) && hasDotNetMarker(path) {
+	if hasDotNetMarker(path) {
 		return dotNetRuntimeName
 	}
 	return ""

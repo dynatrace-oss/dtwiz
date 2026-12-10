@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 	"github.com/dynatrace-oss/dtwiz/test/integration"
 	"github.com/dynatrace-oss/dtwiz/test/integration/grail"
@@ -84,7 +83,6 @@ func setupDotnetE2E(t *testing.T, lang string, port int) *dotnetE2E {
 	// value; the Unsetenv then removes the variable for the test.
 	t.Setenv("VERSION", "")
 	_ = os.Unsetenv("VERSION")
-	featureflags.SetCLIOverrideForTest(t, featureflags.DotNetOtel, true)
 
 	integration.RegisterPortCleanup(t, port)
 	t.Cleanup(func() {
