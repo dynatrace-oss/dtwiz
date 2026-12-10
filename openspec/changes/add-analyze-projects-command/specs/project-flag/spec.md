@@ -10,7 +10,7 @@
 
 - **WHEN** `--project <path>` is passed to `install otel` without `--runtime`
 - **THEN** the installer SHALL NOT scan for projects and SHALL NOT show the project selection prompt
-- **AND** SHALL detect the runtime from the files at `<path>`, checking Java, Node.js, Python, Go, and (when `DotNetOtel` is on) .NET markers in that order
+- **AND** SHALL detect the runtime from the files at `<path>`, checking Java, Node.js, Python, Go, and .NET markers in that order
 - **AND** SHALL build the instrumentation plan directly from that path
 
 #### Scenario: --project provided to install otel-python
@@ -38,7 +38,7 @@
 
 ### Requirement: --runtime selects the runtime for --project on install otel
 
-`install otel` SHALL accept `--runtime <id>` together with `--project <path>`. The value SHALL be exactly one identifier from the set accepted by `dtwiz analyze projects --runtime` (`python`, `java`, `nodejs`, `go`, and `dotnet` only while the `DotNetOtel` feature flag is on), matched exactly. The given runtime SHALL be used instead of inferring one from the files at `<path>`.
+`install otel` SHALL accept `--runtime <id>` together with `--project <path>`. The value SHALL be exactly one identifier from the set accepted by `dtwiz analyze projects --runtime` (`python`, `java`, `nodejs`, `go`, `dotnet`), matched exactly. The given runtime SHALL be used instead of inferring one from the files at `<path>`.
 
 #### Scenario: Runtime chosen for a directory with two runtimes
 
@@ -48,7 +48,7 @@
 
 #### Scenario: Explicit runtime overrides marker precedence
 
-- **GIVEN** the `DotNetOtel` feature flag is on and `~/app` contains both `package.json` and `App.csproj`
+- **GIVEN** `~/app` contains both `package.json` and `App.csproj`
 - **WHEN** the user runs `dtwiz install otel --project ~/app --runtime dotnet`
 - **THEN** `~/app` is treated as a .NET project, although Node.js markers would take precedence without `--runtime`
 
@@ -78,21 +78,15 @@
 
 #### Scenario: Unknown or wrongly cased value
 
-- **GIVEN** `~/app` exists and the `DotNetOtel` feature flag is off
+- **GIVEN** `~/app` exists
 - **WHEN** the user runs `dtwiz install otel --project ~/app --runtime Python`
-- **THEN** the command fails with `unknown runtime "Python" (valid: python, java, nodejs, go)`
+- **THEN** the command fails with `unknown runtime "Python" (valid: python, java, nodejs, go, dotnet)`
 
 #### Scenario: More than one value
 
 - **GIVEN** `~/app` exists
 - **WHEN** the user runs `dtwiz install otel --project ~/app --runtime java,go`
 - **THEN** the command fails with `--runtime takes a single value`
-
-#### Scenario: dotnet while the feature flag is off
-
-- **GIVEN** the `DotNetOtel` feature flag is off and `~/app` contains a `.csproj` file
-- **WHEN** the user runs `dtwiz install otel --project ~/app --runtime dotnet`
-- **THEN** the command fails with `unknown runtime "dotnet" (valid: python, java, nodejs, go)`, without mentioning the feature flag
 
 #### Scenario: No markers for the requested runtime
 

@@ -86,13 +86,13 @@ Running `dtwiz analyze` without a subcommand SHALL behave as before this change,
 
 ### Requirement: Runtime identifiers form a fixed set
 
-Runtimes SHALL be identified by exactly these values: `python`, `java`, `nodejs`, `go`, and, only while the `DotNetOtel` feature flag is on, `dotnet`. Matching SHALL be exact and case-sensitive; no aliases SHALL be accepted. The command help SHALL document the set, and any error about an invalid value SHALL list it.
+Runtimes SHALL be identified by exactly these values: `python`, `java`, `nodejs`, `go`, `dotnet`. Matching SHALL be exact and case-sensitive; no aliases SHALL be accepted. The command help SHALL document the set, and any error about an invalid value SHALL list it.
 
 #### Scenario: Unknown identifier
 
-- **GIVEN** the `DotNetOtel` feature flag is off
+- **GIVEN** any system
 - **WHEN** the user runs `dtwiz analyze projects --runtime golang`
-- **THEN** the command prints `unknown runtime "golang" (valid: python, java, nodejs, go)` and exits with code 1
+- **THEN** the command prints `unknown runtime "golang" (valid: python, java, nodejs, go, dotnet)` and exits with code 1
 
 #### Scenario: Wrong case is rejected
 
@@ -102,13 +102,7 @@ Runtimes SHALL be identified by exactly these values: `python`, `java`, `nodejs`
 
 #### Scenario: Help documents the set
 
-- **GIVEN** the `DotNetOtel` feature flag is off
-- **WHEN** the user runs `dtwiz analyze projects --help`
-- **THEN** the help text lists `python, java, nodejs, go` as the accepted `--runtime` values
-
-#### Scenario: Help documents the set with the feature flag on
-
-- **GIVEN** the `DotNetOtel` feature flag is on, set either by `DTWIZ_DOTNET_OTEL=true` or by passing `--dotnet-otel` together with `--help`
+- **GIVEN** any system
 - **WHEN** the user runs `dtwiz analyze projects --help`
 - **THEN** the help text lists `python, java, nodejs, go, dotnet` as the accepted `--runtime` values
 
@@ -132,34 +126,9 @@ Runtimes SHALL be identified by exactly these values: `python`, `java`, `nodejs`
 
 ---
 
-### Requirement: .NET exists only while the DotNetOtel feature flag is on
-
-While the `DotNetOtel` feature flag (`--dotnet-otel` / `DTWIZ_DOTNET_OTEL`) is off, the command SHALL behave as if .NET support did not exist: no .NET projects are listed, `dotnet` is not reported in the runtime availability information, not shown in help or error messages, and rejected as an unknown runtime like any other unsupported value. While the flag is on, .NET projects SHALL be listed.
-
-#### Scenario: Flag off, no filter
-
-- **GIVEN** the `DotNetOtel` feature flag is off and the scan root contains a .NET project
-- **WHEN** the user runs `dtwiz analyze projects`
-- **THEN** the .NET project is not listed and `dotnet` is not reported in the runtime availability information
-
-#### Scenario: Flag off, dotnet requested
-
-- **GIVEN** the `DotNetOtel` feature flag is off
-- **WHEN** the user runs `dtwiz analyze projects --runtime dotnet`
-- **THEN** the command prints `unknown runtime "dotnet" (valid: python, java, nodejs, go)` and exits with code 1
-- **AND** the output does not mention the feature flag
-
-#### Scenario: Flag on
-
-- **GIVEN** the `DotNetOtel` feature flag is on and the scan root contains a .NET project
-- **WHEN** the user runs `dtwiz analyze projects`
-- **THEN** the .NET project is listed and marked as ending in manual steps
-
----
-
 ### Requirement: Project status describes the install outcome
 
-Each listed project SHALL carry a status that describes what installing it with `dtwiz install otel` does, not how mature a runtime's support is: `instrumentable` when the install instruments the application, `manual_steps` when it ends in the manual-steps outcome, and `runtime_unavailable` when the runtime's toolchain is not usable on this machine.
+Each listed project SHALL carry a status that describes what installing it with `dtwiz install otel` does, not how mature a runtime's support is: `instrumentable` when the install instruments the application, `manual_steps` when it ends in the manual-steps outcome, and `runtime_unavailable` when the runtime's toolchain is not usable on this machine. The `manual_steps` status SHALL stay defined for runtimes whose install ends in manual steps, even while no runtime uses it.
 
 #### Scenario: Python project with a usable interpreter
 
@@ -167,11 +136,12 @@ Each listed project SHALL carry a status that describes what installing it with 
 - **WHEN** the user runs `dtwiz analyze projects --json`
 - **THEN** the project's `status` is `instrumentable`
 
-#### Scenario: .NET project
+#### Scenario: Runtime that ends in manual steps
 
-- **GIVEN** the `DotNetOtel` feature flag is on and the scan root contains a .NET project
+- **GIVEN** a runtime whose `dtwiz install otel` flow ends in the manual-steps outcome, and the scan root contains a project of that runtime
 - **WHEN** the user runs `dtwiz analyze projects --json`
-- **THEN** the project's `status` is `manual_steps`, because `dtwiz install otel` does not yet launch instrumented .NET services and ends in the manual-steps outcome
+- **THEN** the project's `status` is `manual_steps` and it carries an `install_command`
+- **AND** the human-readable notes for the project read `manual steps after install`
 
 ---
 
@@ -205,9 +175,9 @@ Without `--json`, the command SHALL print the scanned root, the active runtime f
 
 #### Scenario: Notes column
 
-- **GIVEN** the scan root contains a Java project with running process 5310, a Go project with module `github.com/acme/gateway`, and a .NET project while `DotNetOtel` is on
+- **GIVEN** the scan root contains a Java project with running process 5310 and a Go project with module `github.com/acme/gateway`
 - **WHEN** the user runs `dtwiz analyze projects`
-- **THEN** the notes read `PID 5310`, `module github.com/acme/gateway`, and `manual steps after install` respectively
+- **THEN** the notes read `PID 5310` and `module github.com/acme/gateway` respectively
 
 #### Scenario: Footer
 

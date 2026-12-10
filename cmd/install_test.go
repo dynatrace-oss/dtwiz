@@ -212,3 +212,52 @@ func TestInstallOneAgentCmd_HostProperty_HelpVisibility(t *testing.T) {
 		t.Errorf("expected --host-property listed when the feature flag is on, got:\n%s", out)
 	}
 }
+
+func TestInstallOtelCmd_RuntimeWithoutProjectFailsBeforeCredentials(t *testing.T) {
+	// Arrange
+	captureEvents(t)
+	withCleanCredentialFlags(t)
+	t.Setenv("DT_ENVIRONMENT", "")
+	t.Setenv("DT_PLATFORM_TOKEN", "")
+	origProject, origRuntime := otelProject, otelRuntime
+	t.Cleanup(func() { otelProject, otelRuntime = origProject, origRuntime })
+	otelProject, otelRuntime = "", "java"
+
+	// Act
+	err := installOtelCmd.RunE(installOtelCmd, nil)
+
+	// Assert
+	if err == nil || err.Error() != "--runtime requires --project" {
+		t.Errorf("error = %v, want %q", err, "--runtime requires --project")
+	}
+}
+
+func TestInstallOtelCmd_RuntimeHelpListsAllRuntimes(t *testing.T) {
+	// Arrange
+	captureEvents(t)
+	var buf bytes.Buffer
+	installOtelCmd.SetOut(&buf)
+	t.Cleanup(func() { installOtelCmd.SetOut(nil) })
+
+	// Act
+	installCmd.HelpFunc()(installOtelCmd, nil)
+
+	// Assert
+	if line := runtimeUsageLine(buf.String()); !strings.Contains(line, "python, java, nodejs, go, dotnet") {
+		t.Errorf("--runtime usage = %q, want all five identifiers; help:\n%s", line, buf.String())
+	}
+}
+
+func TestInstallOtelPerRuntimeCmds_HaveNoRuntimeFlag(t *testing.T) {
+	for _, c := range []*cobra.Command{installOtelPythonCmd, installOtelNodeCmd, installOtelJavaCmd} {
+		t.Run(c.Name(), func(t *testing.T) {
+			// Act
+			flag := c.Flags().Lookup("runtime")
+
+			// Assert
+			if flag != nil {
+				t.Errorf("%s must not register --runtime", c.Name())
+			}
+		})
+	}
+}
