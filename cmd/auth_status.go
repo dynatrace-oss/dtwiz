@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
-	"github.com/dynatrace-oss/dtwiz/pkg/oauthlogin"
+	"github.com/dynatrace-oss/dtwiz/pkg/oauth"
 )
 
 var authStatusCmd = &cobra.Command{
@@ -18,7 +18,7 @@ var authStatusCmd = &cobra.Command{
 		if err := requireOAuthLogin(); err != nil {
 			return err
 		}
-		sessions, err := oauthlogin.List()
+		sessions, err := oauth.ListSessions()
 		if err != nil {
 			return fmt.Errorf("read logins: %w", err)
 		}

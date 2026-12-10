@@ -1,4 +1,4 @@
-package oauthlogin_test
+package oauth
 
 import (
 	"context"
@@ -11,8 +11,6 @@ import (
 	"testing"
 
 	"github.com/dynatrace-oss/dtctl/sdk/session"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/oauthlogin"
 )
 
 func TestLogin_NoConfig_StoresSessionInDtwizConfigAndKeyring(t *testing.T) {
@@ -89,8 +87,8 @@ func TestLogin_UsesDtwizClientForEachStage(t *testing.T) {
 			if auth.lastCfg.ClientID != tt.clientID {
 				t.Errorf("client ID = %q, want %q", auth.lastCfg.ClientID, tt.clientID)
 			}
-			if !slices.Equal(auth.lastCfg.Scopes, oauthlogin.Scopes) {
-				t.Errorf("scopes = %v, want %v", auth.lastCfg.Scopes, oauthlogin.Scopes)
+			if !slices.Equal(auth.lastCfg.Scopes, Scopes) {
+				t.Errorf("scopes = %v, want %v", auth.lastCfg.Scopes, Scopes)
 			}
 		})
 	}
@@ -99,7 +97,7 @@ func TestLogin_UsesDtwizClientForEachStage(t *testing.T) {
 func TestLogin_ClientIDEnvOverride(t *testing.T) {
 	// Arrange
 	isolate(t)
-	t.Setenv(oauthlogin.EnvClientID, "dt0s12.custom")
+	t.Setenv(EnvClientID, "dt0s12.custom")
 	auth := &fakeAuth{}
 	client := auth.client()
 
@@ -228,7 +226,7 @@ func TestLogin_ScopeNotGranted_ReportedByMissingScopes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
-	if got := oauthlogin.MissingScopes(s); !slices.Equal(got, []string{"platform-token:tokens:write"}) {
+	if got := MissingScopes(s); !slices.Equal(got, []string{"platform-token:tokens:write"}) {
 		t.Errorf("MissingScopes = %v", got)
 	}
 }
@@ -236,7 +234,7 @@ func TestLogin_ScopeNotGranted_ReportedByMissingScopes(t *testing.T) {
 func TestLogin_FileStorage_WritesUserOnlyTokenFile(t *testing.T) {
 	// Arrange
 	dir := isolate(t)
-	t.Setenv(oauthlogin.EnvTokenStorage, "file")
+	t.Setenv(EnvTokenStorage, "file")
 	auth := &fakeAuth{}
 	client := auth.client()
 

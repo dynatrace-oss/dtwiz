@@ -1,11 +1,11 @@
-// Package oauthlogin runs dtwiz's browser login and keeps the resulting
+// Package oauth runs dtwiz's browser login and keeps the resulting
 // sessions. dtwiz logs in with its own OAuth client and stores sessions in its
 // own config and token storage. It reads dtctl's config only to suggest an
 // environment, and never writes it.
 //
 // The session's refresh token is the only secret dtwiz stores. Provisioning
 // exchanges it for an access token when it needs one.
-package oauthlogin
+package oauth
 
 import (
 	"errors"

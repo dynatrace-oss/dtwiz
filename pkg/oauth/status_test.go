@@ -1,17 +1,13 @@
-package oauthlogin_test
+package oauth
 
-import (
-	"testing"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/oauthlogin"
-)
+import "testing"
 
 func TestList_NoConfig_ReturnsEmpty(t *testing.T) {
 	// Arrange
 	isolate(t)
 
 	// Act
-	sessions, err := oauthlogin.List()
+	sessions, err := ListSessions()
 
 	// Assert
 	if err != nil || len(sessions) != 0 {
@@ -27,7 +23,7 @@ func TestList_ReturnsSessionsInLoginOrder(t *testing.T) {
 	login(t, client, otherEnv)
 
 	// Act
-	sessions, err := oauthlogin.List()
+	sessions, err := ListSessions()
 
 	// Assert
 	if err != nil {

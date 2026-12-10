@@ -1,4 +1,4 @@
-package oauthlogin_test
+package oauth
 
 import (
 	"context"
@@ -13,8 +13,6 @@ import (
 	"github.com/adrg/xdg"
 	"github.com/dynatrace-oss/dtctl/sdk/session"
 	"github.com/zalando/go-keyring"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/oauthlogin"
 )
 
 const testEnv = "https://abc12345.apps.dynatrace.com"
@@ -64,8 +62,8 @@ type fakeAuth struct {
 }
 
 // client returns a Client backed by f.
-func (f *fakeAuth) client() *oauthlogin.Client {
-	return oauthlogin.NewWithAuthenticator(f.authenticate, f.refreshToken)
+func (f *fakeAuth) client() *Client {
+	return NewWithAuthenticator(f.authenticate, f.refreshToken)
 }
 
 func (f *fakeAuth) refreshToken(_ *session.OAuthConfig, refreshToken string) (*session.TokenSet, error) {

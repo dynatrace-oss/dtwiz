@@ -1,4 +1,4 @@
-package oauthlogin
+package oauth
 
 import (
 	"fmt"

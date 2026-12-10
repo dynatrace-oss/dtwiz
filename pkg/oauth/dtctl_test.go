@@ -1,4 +1,4 @@
-package oauthlogin_test
+package oauth
 
 import (
 	"os"
@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"github.com/dynatrace-oss/dtctl/sdk/session"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/oauthlogin"
 )
 
 func TestDtctlEnvironment_NoConfig_ReturnsEmpty(t *testing.T) {
@@ -16,7 +14,7 @@ func TestDtctlEnvironment_NoConfig_ReturnsEmpty(t *testing.T) {
 	isolate(t)
 
 	// Act
-	env := oauthlogin.DtctlEnvironment()
+	env := DtctlEnvironment()
 
 	// Assert
 	if env != "" {
@@ -30,7 +28,7 @@ func TestDtctlEnvironment_CurrentContext_ReturnsItsEnvironment(t *testing.T) {
 	writeDtctlContext(t, testEnv+"/")
 
 	// Act
-	env := oauthlogin.DtctlEnvironment()
+	env := DtctlEnvironment()
 
 	// Assert
 	if env != testEnv {
@@ -51,7 +49,7 @@ func TestDtctlEnvironment_HonorsDtctlConfigEnvVar(t *testing.T) {
 	t.Setenv(session.EnvConfig, path)
 
 	// Act
-	env := oauthlogin.DtctlEnvironment()
+	env := DtctlEnvironment()
 
 	// Assert
 	if env != otherEnv {
@@ -71,7 +69,7 @@ func TestDtctlEnvironment_DoesNotModifyDtctlConfig(t *testing.T) {
 	time.Sleep(10 * time.Millisecond)
 
 	// Act
-	_ = oauthlogin.DtctlEnvironment()
+	_ = DtctlEnvironment()
 
 	// Assert
 	after, err := os.Stat(path)

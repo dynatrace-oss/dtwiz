@@ -1,4 +1,4 @@
-package oauthlogin_test
+package oauth
 
 import (
 	"context"
@@ -7,13 +7,11 @@ import (
 	"testing"
 
 	"github.com/zalando/go-keyring"
-
-	"github.com/dynatrace-oss/dtwiz/pkg/oauthlogin"
 )
 
 const otherEnv = "https://xyz98765.apps.dynatrace.com"
 
-func login(t *testing.T, client *oauthlogin.Client, env string) {
+func login(t *testing.T, client *Client, env string) {
 	t.Helper()
 	if _, err := client.Login(context.Background(), env); err != nil {
 		t.Fatalf("Login %s: %v", env, err)
@@ -72,7 +70,7 @@ func TestLogout_NoEnvironment_OneSession_RemovesIt(t *testing.T) {
 
 func TestLogout_NoEnvironment_SeveralSessions_AsksForOne(t *testing.T) {
 	// Arrange
-	isolate(t)
+	dir := isolate(t)
 	client := (&fakeAuth{}).client()
 	login(t, client, testEnv)
 	login(t, client, otherEnv)
@@ -84,8 +82,13 @@ func TestLogout_NoEnvironment_SeveralSessions_AsksForOne(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "--environment") {
 		t.Errorf("err = %v, want a hint naming --environment", err)
 	}
-	if _, ok := storedRefreshToken(t, "abc12345.apps.dynatrace.com"); !ok {
-		t.Error("a token was removed")
+	for _, environment := range []string{"abc12345.apps.dynatrace.com", "xyz98765.apps.dynatrace.com"} {
+		if _, ok := storedRefreshToken(t, environment); !ok {
+			t.Errorf("token for %s was removed", environment)
+		}
+	}
+	if sessions := readIndex(t, dir); len(sessions) != 2 {
+		t.Errorf("sessions changed: %v", sessions)
 	}
 }
 
@@ -100,7 +103,7 @@ func TestLogout_NotLoggedIn_ReturnsErrNoSession(t *testing.T) {
 			_, err := client.Logout(env)
 
 			// Assert
-			if !errors.Is(err, oauthlogin.ErrNoSession) {
+			if !errors.Is(err, ErrNoSession) {
 				t.Errorf("err = %v, want ErrNoSession", err)
 			}
 		})

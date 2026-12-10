@@ -1,7 +1,7 @@
-package oauthlogin
+package oauth
 
-// List returns dtwiz's sessions in the order they were first created.
-func List() ([]Session, error) {
+// ListSessions returns dtwiz's sessions in the order they were first created.
+func ListSessions() ([]Session, error) {
 	ix, err := loadIndex()
 	if err != nil {
 		return nil, err
