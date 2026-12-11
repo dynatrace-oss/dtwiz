@@ -255,6 +255,26 @@ var installOtelCollectorCmd = &cobra.Command{
 	},
 }
 
+// watchIngestFn starts the post-install ingest watch; tests replace it.
+var watchIngestFn = installer.WatchIngestWithEvent
+
+// finishStandaloneOtelInstall is the shared tail of the standalone otel-<lang> handlers:
+// it reports the install events, treats a declined install as a clean exit and starts
+// the ingest watch after a real (non-dry-run) success.
+func finishStandaloneOtelInstall(cmd *cobra.Command, envURL, platformTok string, installErr error) error {
+	fireInstallEvents(cmd, installErr)
+	if installErr != nil {
+		if errors.Is(installErr, installer.ErrInstallCancelled) {
+			return nil
+		}
+		return installErr
+	}
+	if !installDryRun {
+		watchIngestFn(envURL, platformTok, StartTime.UTC().Format(installer.IngestTimeFormat), buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
+	}
+	return nil
+}
+
 var otelProject string
 var otelPythonServiceName string
 var installOtelPythonCmd = &cobra.Command{
@@ -306,14 +326,7 @@ var installOtelNodeCmd = &cobra.Command{
 		}
 		installer.ResetInstallTelemetry()
 		installErr := otel.InstallOtelNode(envURL, classicTok, platformTok, otelNodeServiceName, otelProject, installDryRun)
-		fireInstallEvents(cmd, installErr)
-		if installErr != nil {
-			if errors.Is(installErr, installer.ErrInstallCancelled) {
-				return nil
-			}
-			return installErr
-		}
-		return nil
+		return finishStandaloneOtelInstall(cmd, envURL, platformTok, installErr)
 	},
 }
 
@@ -346,6 +359,50 @@ var installOtelJavaCmd = &cobra.Command{
 			installer.WatchIngestWithEvent(envURL, platformTok, StartTime.UTC().Format(installer.IngestTimeFormat), buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
 		}
 		return nil
+	},
+}
+
+var otelGoServiceName string
+var installOtelGoCmd = &cobra.Command{
+	Use:   "otel-go",
+	Short: "Set up OpenTelemetry Go auto-instrumentation",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		envURL, accessTok, platformTok, err := getDtEnvironment()
+		if err != nil {
+			fireSelfMonitoringEventWithError(buildEventParams(cmd, selfmonitoring.StepFailed), err)
+			return err
+		}
+		classicTok, err := validateCredentials(envURL, accessTok, platformTok)
+		if err != nil {
+			fireSelfMonitoringEventWithError(buildEventParams(cmd, selfmonitoring.StepFailed), err)
+			return err
+		}
+		installer.ResetInstallTelemetry()
+		installErr := otel.InstallOtelGo(envURL, classicTok, platformTok, otelProject, otelGoServiceName, installDryRun)
+		return finishStandaloneOtelInstall(cmd, envURL, platformTok, installErr)
+	},
+}
+
+var otelDotnetServiceName string
+var installOtelDotnetCmd = &cobra.Command{
+	Use:   "otel-dotnet",
+	Short: "Set up OpenTelemetry .NET auto-instrumentation",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		envURL, accessTok, platformTok, err := getDtEnvironment()
+		if err != nil {
+			fireSelfMonitoringEventWithError(buildEventParams(cmd, selfmonitoring.StepFailed), err)
+			return err
+		}
+		classicTok, err := validateCredentials(envURL, accessTok, platformTok)
+		if err != nil {
+			fireSelfMonitoringEventWithError(buildEventParams(cmd, selfmonitoring.StepFailed), err)
+			return err
+		}
+		installer.ResetInstallTelemetry()
+		installErr := otel.InstallOtelDotnet(envURL, classicTok, platformTok, otelProject, otelDotnetServiceName, installDryRun)
+		return finishStandaloneOtelInstall(cmd, envURL, platformTok, installErr)
 	},
 }
 
@@ -509,6 +566,10 @@ func init() {
 	installOtelNodeCmd.Flags().StringVar(&otelNodeServiceName, "service-name", "", "OTEL_SERVICE_NAME for the instrumented application (default: my-service)")
 	installOtelJavaCmd.Flags().StringVar(&otelProject, "project", "", "path to the Java project to instrument (skips interactive scan)")
 	installOtelJavaCmd.Flags().StringVar(&otelJavaServiceName, "service-name", "", "OTEL_SERVICE_NAME for the instrumented application (default: my-service)")
+	installOtelGoCmd.Flags().StringVar(&otelProject, "project", "", "path to the Go project to instrument (skips interactive scan)")
+	installOtelGoCmd.Flags().StringVar(&otelGoServiceName, "service-name", "", "OTEL_SERVICE_NAME for the instrumented application (launched services keep names derived from their entrypoint)")
+	installOtelDotnetCmd.Flags().StringVar(&otelProject, "project", "", "path to the .NET project to instrument (skips interactive scan)")
+	installOtelDotnetCmd.Flags().StringVar(&otelDotnetServiceName, "service-name", "", "OTEL_SERVICE_NAME for the instrumented application (launched services keep names derived from their entrypoint)")
 
 	installOneAgentCmd.Flags().Bool("quiet", false, "Suppress prompts and output; requires an elevated terminal on Windows")
 	installOneAgentCmd.Flags().String("host-group", "", "Assign the host to a host group (--set-host-group)")
@@ -526,6 +587,8 @@ func init() {
 	installCmd.AddCommand(installOtelPythonCmd)
 	installCmd.AddCommand(installOtelNodeCmd)
 	installCmd.AddCommand(installOtelJavaCmd)
+	installCmd.AddCommand(installOtelGoCmd)
+	installCmd.AddCommand(installOtelDotnetCmd)
 	installCmd.AddCommand(installAWSCmd)
 	installCmd.AddCommand(installAWSLambdaCmd)
 	installCmd.AddCommand(installAzureCmd)

@@ -159,6 +159,8 @@ The `main` channel is rebuilt automatically on every push to `main` and is inten
 | `dtwiz install docker` | Install Dynatrace OneAgent for Docker _(experimental; enable with --experimental or DTWIZ_EXPERIMENTAL=true)_ |
 | `dtwiz install otel` | Install/configure OTel Collector and instrument your application (Python, Java, Node.js, Go, and .NET) |
 | `dtwiz install otel-collector` | Install the Dynatrace OpenTelemetry Collector only |
+| `dtwiz install otel-dotnet` | Instrument a .NET project with OpenTelemetry against the existing collector (`--service-name` does not rename the launched services; they are named from their entrypoints) |
+| `dtwiz install otel-go` | Instrument a Go project with OpenTelemetry against the existing collector (`--service-name` does not rename the launched services; they are named from their entrypoints) |
 | `dtwiz install otel-java` | Instrument a Java project with OpenTelemetry |
 | `dtwiz install otel-node` | Instrument a Node.js project with OpenTelemetry |
 | `dtwiz install otel-python` | Instrument a Python project with OpenTelemetry |
@@ -194,7 +196,7 @@ dtwiz uninstall oneagent -y
 
 ### `--project <path>`
 
-Point `install otel`, `install otel-python`, `install otel-java`, or `install otel-node` at a specific project directory instead of scanning interactively.
+Point `install otel`, `install otel-python`, `install otel-java`, `install otel-node`, `install otel-go`, or `install otel-dotnet` at a specific project directory instead of scanning interactively.
 
 ```bash
 dtwiz install otel --project ./my-service
