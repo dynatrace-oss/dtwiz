@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `oauth-login` feature flag (`--oauth-login` or `DTWIZ_OAUTH_LOGIN=true`, off by default) gating `dtwiz auth login`, `auth logout` and `auth status`: a browser login with dtwiz's own OAuth client. The session is kept in dtwiz's config, with the refresh token in the OS keyring, or in a file only the user can read with `DTWIZ_TOKEN_STORAGE=file`. dtctl's config is read only to suggest the environment.
-- With the `oauth-login` flag, `dtwiz auth login` also creates dtwiz's platform token, as the QuickStart app does: a service user with the DtWiz Ingestion User policy and a token with the README's scope list, stored next to the session. Commands don't use it yet.
+- With the `oauth-login` flag, `dtwiz auth login` also creates dtwiz's platform token, as the QuickStart app does: a service user with the DtWiz Ingestion User policy and a token with the README's scope list, stored next to the session.
+- With the `oauth-login` flag, commands use dtwiz's platform token when neither `--platform-token` nor `DT_PLATFORM_TOKEN` is set, creating it if needed. Without `--environment` or `DT_ENVIRONMENT`, they use dtctl's current context when dtwiz is logged in to it. `dtwiz status` shows which credential is in use.
 
 ## [1.18.1] - 2026-12-10
 

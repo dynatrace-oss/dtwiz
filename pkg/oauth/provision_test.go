@@ -354,7 +354,8 @@ func TestPlatformToken_AfterLogoutAndLogin_ReusesServiceUser(t *testing.T) {
 	dir := isolate(t)
 	iam := &fakeIAM{}
 	client := provisionClient(t, &fakeAuth{}, iam)
-	if _, err := client.PlatformToken(context.Background(), testEnv); err != nil {
+	first, err := client.PlatformToken(context.Background(), testEnv)
+	if err != nil {
 		t.Fatalf("first PlatformToken: %v", err)
 	}
 	if _, err := client.Logout(testEnv); err != nil {
@@ -371,6 +372,9 @@ func TestPlatformToken_AfterLogoutAndLogin_ReusesServiceUser(t *testing.T) {
 	}
 	if !got.Created || got.ServiceUser != fakeUser {
 		t.Errorf("got created %v for %q, want a new token for %s", got.Created, got.ServiceUser, fakeUser)
+	}
+	if got.ServiceUserName == "" || got.ServiceUserName != first.ServiceUserName {
+		t.Errorf("service user name = %q, want %q kept through logout", got.ServiceUserName, first.ServiceUserName)
 	}
 	if len(iam.users) != 1 || len(iam.tokens) != 2 {
 		t.Errorf("calls: %d service users, %d tokens; want 1 and 2", len(iam.users), len(iam.tokens))

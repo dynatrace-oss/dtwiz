@@ -66,6 +66,9 @@ type PlatformToken struct {
 	Token string
 	// ServiceUser is the UUID of the service user the token belongs to.
 	ServiceUser string
+	// ServiceUserName is the service user's display name, or "" for a
+	// service user created before dtwiz stored names.
+	ServiceUserName string
 	// Created is true when the token was created by this call, not loaded.
 	Created bool
 }
@@ -87,7 +90,7 @@ func (c *Client) PlatformToken(ctx context.Context, environment string) (*Platfo
 	if r.TokenVersion == TokenScopesVersion {
 		token, err := loadSecret(r, secretPlatformToken)
 		if err == nil {
-			return &PlatformToken{Token: token, ServiceUser: r.ServiceUser}, nil
+			return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName}, nil
 		}
 		if !errors.Is(err, ErrNoSession) {
 			return nil, fmt.Errorf("read dtwiz's platform token: %w", err)
@@ -105,11 +108,12 @@ func (c *Client) PlatformToken(ctx context.Context, environment string) (*Platfo
 	iam := &iamClient{ctx: ctx, api: api}
 
 	if r.ServiceUser == "" {
-		user, group, err := iam.createServiceUser(serviceUserName(access))
+		name := serviceUserName(access)
+		user, group, err := iam.createServiceUser(name)
 		if err != nil {
 			return nil, err
 		}
-		r.ServiceUser, r.ServiceUserGroup = user, group
+		r.ServiceUser, r.ServiceUserGroup, r.ServiceUserName = user, group, name
 		// Saved at once: the tenant API can't list service users, so a lost
 		// UUID would mean a second service user on the next run.
 		if err := ix.save(); err != nil {
@@ -131,7 +135,7 @@ func (c *Client) PlatformToken(ctx context.Context, environment string) (*Platfo
 	if err := ix.save(); err != nil {
 		return nil, err
 	}
-	return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, Created: true}, nil
+	return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName, Created: true}, nil
 }
 
 // apiBase returns the URL the IAM calls go to: the environment, unless a test
