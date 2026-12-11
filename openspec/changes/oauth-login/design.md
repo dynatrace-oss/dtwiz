@@ -10,8 +10,9 @@ dtwiz already depends on the dtctl SDK (`github.com/dynatrace-oss/dtctl/sdk` v0.
 
 - `OAuthFlow.Start`: browser authorization-code flow with PKCE and a local callback server.
 - `TokenManager`: stores tokens in the OS keyring (or a file, with `DTCTL_TOKEN_STORAGE=file`) and refreshes them.
-- `Config`, `Load`, `CurrentContextObj`, `GetTokenForContext`: dtctl's contexts and token lookup.
-- The OAuth client IDs `dt0s12.dtctl-prod`, `dt0s12.dtctl-dev` and `dt0s12.dtctl-sprint`, chosen from the environment URL.
+- `OAuthFlow.RefreshToken`: exchanges a refresh token for a new access token.
+- `OAuthConfigFromEnvironmentURL`: the SSO endpoints for the environment's stage (prod, dev or sprint). The caller can set its own `ClientID`.
+- `Config`, `LoadFrom`, `GetContext`: dtctl's config and contexts.
 
 The SDK leaves scope selection to the caller: `OAuthConfig.Scopes` is what the login flow requests. The scopes a client may be granted are fixed when the client is registered.
 
@@ -21,26 +22,45 @@ The SDK leaves scope selection to the caller: `OAuthConfig.Scopes` is what the l
 
 - A browser login that removes the need to create and export a platform token by hand.
 - No change for users who set `DT_PLATFORM_TOKEN` or `--platform-token`.
-- One session shared with dtctl, so users who have both tools don't log in twice.
+- dtctl not required, and dtctl's config and sessions never changed.
 - The same kind of token QuickStart gives users today, so installs, written configs and permissions behave the same.
 
 **Non-Goals:**
 
 - Remote installs. They build on this later, in their own change.
 - Headless login (device code flow). Headless and CI keep using environment variables.
-- A dtwiz config file or a context switcher. dtctl already has `dtctl ctx`.
+- A context switcher. dtwiz keeps one session per environment and takes the environment from `--environment` or `DT_ENVIRONMENT`, as it does today.
+- One login shared with dtctl. Users of both tools log in to each; with an SSO session already in the browser, the second login is a quick redirect.
 - Minimal scopes per install method. dtwiz keeps its one combined scope list; splitting it is separate work.
 - Classic access tokens. The existing `--access-token` behaviour is unchanged.
 
 ## Decisions
 
-### Reuse dtctl's config and OAuth client, not the dtctl binary
+### dtwiz's own OAuth client and config
 
-dtwiz reads and writes dtctl's config file (`session.DefaultConfigPath()`) and uses dtctl's OAuth clients, all through the dtctl SDK it already imports. **dtwiz never calls the `dtctl` binary, and users don't need dtctl installed.** For a user without dtctl, `dtwiz auth login` simply creates the dtctl config file. For a user with dtctl, a dtwiz login creates or updates the dtctl context for the environment, so `dtctl` sees it, and an existing `dtctl auth login` session works in dtwiz with no extra step.
+dtwiz logs in with its own OAuth clients, `dt0s12.dtwiz-prod`, `dt0s12.dtwiz-dev` and `dt0s12.dtwiz-sprint`, chosen from the environment URL with the SDK's stage detection. It keeps its sessions in its own config. **It never writes dtctl's config, and users don't need dtctl installed.**
 
-dtctl's maintainers agreed to this on 11-17: an app that reuses dtctl's config, as `dtui` does, may reuse the OAuth client. A standalone app with its own config should register its own client. Reusing the config is also what lets one login cover both tools.
+dtctl's maintainers reviewed the first version of this design, which reused dtctl's clients and wrote dtctl's config, and recommended this instead (2026-12-04). Reusing dtctl's client is fine for a tool that only reads dtctl's config, as `dtui` does. dtwiz would have written dtctl's config and put IAM-write scopes into dtctl's contexts, including read-only ones. Its own client is also the better experience:
 
-Alternative considered: a dtwiz-only config and a new OAuth client registered for dtwiz. Rejected because it needs a client registration and a second login, and duplicates dtctl's context handling.
+- Most dtwiz users don't have dtctl, so for them it is one `dtwiz auth login` either way.
+- The consent screen says "dtwiz" and lists six scopes, instead of about a hundred under "dtctl".
+- dtwiz owns its scope list and can change it without touching dtctl's registrations.
+
+`DTWIZ_OAUTH_CLIENT_ID` overrides the client ID, for testing a registration before dtwiz ships with it.
+
+#### Storage
+
+- **Auth config:** `<user config dir>/dtwiz/auth.json` (`os.UserConfigDir`), mode 0600. One entry per environment: the URL, the requested and granted scopes, the login time and where the token is stored. It holds no secret.
+- **Refresh token:** in the OS keyring, service `dtwiz`, keyed by the environment host. With `DTWIZ_TOKEN_STORAGE=file`, in `<user config dir>/dtwiz/tokens/<host>`, mode 0600, for containers, CI runners and sandboxed shells without a keyring. If the keyring fails, the error names `DTWIZ_TOKEN_STORAGE=file`.
+- Only the refresh token is stored. Provisioning exchanges it for an access token (`OAuthFlow.RefreshToken`) when it needs one. That keeps the keyring entry small enough for Windows Credential Manager.
+
+#### Environment
+
+`auth login` takes the environment from `--environment` or `DT_ENVIRONMENT`. It keeps only the URL's origin, so a URL copied from the browser with an app path works. Without either, it uses the environment of dtctl's current context, if dtctl is set up, and says so. It only reads dtctl's config, honoring `DTCTL_CONFIG` and never a `.dtctl.yaml` in the working directory.
+
+#### Re-running login
+
+Login is idempotent. A stored session for the environment is reused without opening the browser when it requested every scope in dtwiz's current list, its refresh token is still in storage, and SSO still accepts it. SSO's refresh tokens are opaque, so dtwiz can't read an expiry from them; it checks the session by exchanging the refresh token for an access token, and stores the new refresh token if SSO returns one. Otherwise login opens the browser and replaces the session. So a release that adds a scope prompts one new login, and nothing else does.
 
 ### The session provisions a token; it is not the credential
 
@@ -63,15 +83,11 @@ Alternative considered: a platform token owned by the logged-in user. It needs n
 
 Alternative considered: the OAuth access token as the credential, with a platform token created per install for written configs (this proposal's first draft). Rejected because the dtctl client would need 30 more scopes, and per-install scoped tokens need a scope split dtwiz doesn't have.
 
-### Scopes on dtctl's OAuth client
+### Scopes on dtwiz's OAuth client
 
-Checked against dtctl's client registrations on 2026-11-25. All three stages, `dt0s12.dtctl-prod`, `-dev` and `-sprint`, already allow `openid`, `offline_access`, `app-engine:apps:run`, `platform-token:tokens:write` and `iam:service-users:use`. They don't allow `iam:service-users:create` or `iam:bindings:write`.
+The login requests `openid`, `offline_access`, `iam:service-users:create`, `iam:service-users:use`, `iam:bindings:write` and `platform-token:tokens:write`, and dtwiz's clients are registered with exactly those. SSO rejects the whole authorize request ("Invalid oAuth2 request") if it names a scope the client doesn't allow, so the request and the registration have to match. A login against dtctl's client on 2026-12-03 showed this.
 
-The registrations also lack the 30 data-acquisition, fleet-management, OpenPipeline and RUM scopes. That's why the session can't be the credential, and why the design above needs only provisioning scopes.
-
-So the change needs `iam:service-users:create` and `iam:bindings:write` added to the three dtctl clients, which dtctl's owners approve. Task 1.1 requests it before any dtwiz code is written. If dtctl's owners decline, dtwiz registers its own client and, per the decision above, keeps its own config.
-
-When a context already exists from `dtctl auth login`, its cached scopes (`TokenManager.CachedScopes`) won't include the provisioning scopes. dtwiz then runs its own login for that context, requesting dtctl's scopes plus its own, so dtctl keeps working.
+SSO also drops scopes the user's own permissions don't allow, without failing the login. dtwiz compares the granted scopes with its list after login and in `auth status`, and names any that are missing, so the user knows which permission to ask for before provisioning fails with a 403.
 
 ### Credential order: flag, then env var, then provisioned token
 
@@ -79,13 +95,13 @@ When a context already exists from `dtctl auth login`, its cached scopes (`Token
 
 1. `--platform-token`
 2. `DT_PLATFORM_TOKEN`
-3. With the flag on: the dtwiz platform token stored for the environment. If no environment is given, dtctl's current context supplies it. If no token is stored but an OAuth session exists, dtwiz provisions one first.
+3. With the flag on: the dtwiz platform token stored for the environment. If no environment is given, dtctl's current context supplies it (read only). If no token is stored but a dtwiz session exists, dtwiz provisions one first.
 
 A token set by flag or env var always wins, so CI and existing scripts behave exactly as before. The provisioned token is a platform token, so `newCredentialClient` and every downstream call work unchanged.
 
 ### Tenant API for provisioning
 
-QuickStart calls the IAM endpoints through `@dynatrace-sdk/client-iam-reserved-v2` (`/platform-reserved/iam/v2/...`). The dtctl SDK's `api/platformtoken` uses the account API (`/iam/v1/accounts/{uuid}/platform-tokens`), which needs the account UUID and an account login. **Open question for task 1.2:** do the tenant endpoints QuickStart uses accept a token from a CLI OAuth client? If they don't, dtwiz falls back to the account API through `sdk/api/platformtoken`, whose create request already takes a `userUuid` for the service user. The answer goes into this design before task 3 starts.
+QuickStart calls the IAM endpoints through `@dynatrace-sdk/client-iam-reserved-v2` (`/platform-reserved/iam/v2/...`). The dtctl SDK's `api/platformtoken` uses the account API (`/iam/v1/accounts/{uuid}/platform-tokens`), which needs the account UUID and an account login. **Task 1.2 result (2026-11-27):** the account API is not a usable fallback. The account login didn't grant the `platform-token:tokens:*` scopes, because SSO drops scopes the user's permissions don't allow, and the account API refused both the policy binding and the token creation; only creating the service user worked. dtwiz therefore uses the tenant endpoints, as QuickStart does, with its own client (task 1.1). The tenant calls themselves are verified in task 6.
 
 ### Feature flag `oauth-login`
 
@@ -97,20 +113,22 @@ Registered like the other flags: global on root, off by default, described as "e
 
 ### Logout
 
-`dtwiz auth logout` removes the OAuth tokens for the environment through the SDK, the same as `dtctl auth logout`, and removes the stored dtwiz platform token from the keyring. It doesn't revoke that platform token or delete the service user, because installed collectors and secrets use the token. The command says so and points to the UI page where it can be revoked.
+`dtwiz auth logout` removes dtwiz's session for the environment (its refresh token and its auth-config entry) and the stored dtwiz platform token. Without an environment it removes the only session, and asks for `--environment` when there are several. dtctl's logins are never touched. It doesn't revoke the platform token or delete the service user, because installed collectors and secrets use the token. The command says so and points to the UI page where it can be revoked.
 
 ### Status
 
-`status` adds a "Credentials" line: `--platform-token`, `DT_PLATFORM_TOKEN`, or `dtwiz login (service user <name>, token expires …)`. It never prints the token.
+`dtwiz auth status` lists the environments dtwiz is logged in to, when each login happened, and any scopes the login wasn't granted. It doesn't call SSO, so it can't tell whether a session still works; `dtwiz auth login` checks that.
+
+`dtwiz status` adds a "Credentials" line: `--platform-token`, `DT_PLATFORM_TOKEN`, or `dtwiz login (service user <name>, token expires …)`. Neither prints a token.
 
 ## Risks / Trade-offs
 
-- **Needs a change to dtctl's clients.** Two more scopes. It's a small change, but it's in another team's files. It's the first task, so a "no" surfaces before any code.
-- **Reserved tenant API.** QuickStart uses `platform-reserved` endpoints. If a CLI client can't call them, the account API fallback needs the account UUID, which is one more thing for the user to supply. That's task 1.2.
-- **Provisioning needs IAM rights.** Creating service users and bindings requires permissions not every user has. QuickStart has the same requirement and checks first. dtwiz does the same, names the missing permissions, and falls back to asking for a pasted token.
-- **Sandboxed shells can't read the macOS keychain.** This already happens with dtctl inside AI-agent sandboxes. The SDK's `DTCTL_TOKEN_STORAGE=file` works around it, and the error message points to it.
-- **Coupling to dtctl's config format.** dtwiz only touches it through SDK functions, so the format stays dtctl's responsibility. The SDK version is pinned in `go.mod`.
-- **Policy UUID per stage.** QuickStart hard-codes the DtWiz Ingestion User policy UUID for dev, sprint and prod. dtwiz needs the same three values, or a lookup by name.
+- **Client registrations.** dtwiz's three OAuth clients are registered (live since 2026-12-07). A scope added to dtwiz's list has to be added to the registrations first, or SSO rejects the login. `DTWIZ_OAUTH_CLIENT_ID` points a test build at a registration under review.
+- **Two logins for users of both tools.** dtwiz and dtctl don't share a session. With an SSO session in the browser, the second login is a redirect, not a password prompt.
+- **Reserved tenant API.** QuickStart uses `platform-reserved` endpoints. Whether a CLI client can call them is verified in task 6.
+- **Provisioning needs IAM rights.** Creating service users and bindings requires permissions not every user has, and SSO silently drops the scopes the user isn't permitted. dtwiz names the missing scopes after login, checks again before provisioning, and falls back to asking for a QuickStart token.
+- **Sandboxed shells can't read the macOS keychain.** This already happens with dtctl inside AI-agent sandboxes. `DTWIZ_TOKEN_STORAGE=file` works around it, and the keyring error points to it.
+- **Policy UUID per stage.** QuickStart hard-codes the DtWiz Ingestion User policy UUID for dev, sprint and prod. dtwiz uses the same three fixed values; no lookup is needed.
 
 ## Migration Plan
 

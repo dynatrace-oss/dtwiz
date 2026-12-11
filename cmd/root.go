@@ -107,6 +107,9 @@ func init() {
 	// Show banner when no subcommand is given or --help is used on the root command.
 	defaultHelp := rootCmd.HelpFunc()
 	rootCmd.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		// PersistentPreRun doesn't run for --help, so resolve the flag here.
+		featureflags.ApplyCLIOverrides(cmd.Flags())
+		syncAuthVisibility()
 		if cmd == rootCmd {
 			printBanner()
 		}
@@ -146,4 +149,5 @@ func init() {
 	rootCmd.AddCommand(uninstallCmd)
 	rootCmd.AddCommand(statusCmd)
 	rootCmd.AddCommand(versionCmd)
+	rootCmd.AddCommand(authCmd)
 }
