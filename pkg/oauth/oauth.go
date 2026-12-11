@@ -3,8 +3,10 @@
 // own config and token storage. It reads dtctl's config only to suggest an
 // environment, and never writes it.
 //
-// The session's refresh token is the only secret dtwiz stores. Provisioning
-// exchanges it for an access token when it needs one.
+// dtwiz stores two secrets per environment: the session's refresh token, and
+// the platform token provisioning creates with it. The platform token belongs
+// to a service user, so it is what dtwiz's API calls and installed configs
+// use; the OAuth access token is only used to provision it.
 package oauth
 
 import (
@@ -38,6 +40,8 @@ type Session struct {
 	Scopes []string
 	// LoggedInAt is when the browser login completed.
 	LoggedInAt time.Time
+	// ServiceUser is the UUID of dtwiz's service user, or "" before provisioning.
+	ServiceUser string
 	// Reused is true when Login found a working session and did not open the browser.
 	Reused bool
 }
@@ -46,6 +50,8 @@ type Session struct {
 type Client struct {
 	authenticate Authenticator
 	refresh      Refresher
+	// api replaces the environment URL for IAM calls; tests point it at a fake.
+	api string
 }
 
 // New returns a Client that logs in through the browser.
@@ -58,6 +64,13 @@ func New() *Client {
 // without a browser or network.
 func NewWithAuthenticator(authenticate Authenticator, refresh Refresher) *Client {
 	return &Client{authenticate: authenticate, refresh: refresh}
+}
+
+// WithAPI sends c's IAM calls to base instead of the environment. Tests use
+// it to provision against a fake IAM API.
+func (c *Client) WithAPI(base string) *Client {
+	c.api = base
+	return c
 }
 
 // normalize returns environment in canonical form: the https origin, without

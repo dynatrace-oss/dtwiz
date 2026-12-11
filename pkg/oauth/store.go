@@ -35,6 +35,14 @@ type record struct {
 	Scopes     []string  `json:"scopes"`
 	LoggedInAt time.Time `json:"logged_in_at"`
 	Storage    string    `json:"storage"`
+	// ServiceUser is the UUID of the service user dtwiz created. The tenant
+	// API can't list service users, so dtwiz has to remember it.
+	ServiceUser string `json:"service_user,omitempty"`
+	// ServiceUserGroup is the service user's group, which policies bind to.
+	ServiceUserGroup string `json:"service_user_group,omitempty"`
+	// TokenVersion is the TokenScopesVersion of the stored platform token, or
+	// 0 when none is stored.
+	TokenVersion int `json:"token_version,omitempty"`
 }
 
 func (r *record) session() *Session {
@@ -42,12 +50,45 @@ func (r *record) session() *Session {
 		Environment: r.Environment,
 		Scopes:      slices.Clone(r.Scopes),
 		LoggedInAt:  r.LoggedInAt,
+		ServiceUser: r.ServiceUser,
 	}
 }
 
 // index is dtwiz's auth config: the environments dtwiz is logged in to.
 type index struct {
 	Sessions []record `json:"sessions"`
+	// LoggedOut keeps the service users of sessions that were logged out, so
+	// the next login reuses the service user instead of creating another.
+	LoggedOut []serviceUser `json:"logged_out_service_users,omitempty"`
+}
+
+// serviceUser is a service user dtwiz created for an environment.
+type serviceUser struct {
+	Environment string `json:"environment"`
+	UUID        string `json:"uuid"`
+	Group       string `json:"group"`
+}
+
+// keepServiceUser remembers r's service user after r is removed.
+func (ix *index) keepServiceUser(r *record) {
+	if r.ServiceUser == "" {
+		return
+	}
+	ix.takeServiceUser(r.Environment)
+	ix.LoggedOut = append(ix.LoggedOut, serviceUser{Environment: r.Environment, UUID: r.ServiceUser, Group: r.ServiceUserGroup})
+}
+
+// takeServiceUser returns and forgets the service user kept for
+// environment, or nil.
+func (ix *index) takeServiceUser(environment string) *serviceUser {
+	host := urls.Host(environment)
+	for i, u := range ix.LoggedOut {
+		if urls.Host(u.Environment) == host {
+			ix.LoggedOut = slices.Delete(ix.LoggedOut, i, i+1)
+			return &u
+		}
+	}
+	return nil
 }
 
 // configDir returns dtwiz's config directory.
@@ -131,36 +172,52 @@ func storageMode() string {
 	return storageKeyring
 }
 
-func tokenFile(environment string) (string, error) {
+// The secrets dtwiz stores per environment.
+const (
+	secretRefreshToken  = "refresh-token"
+	secretPlatformToken = "platform-token"
+)
+
+// secretKey names a secret in the keyring and in the token directory. The
+// refresh token keeps the bare host, the key dtwiz has used since login
+// shipped.
+func secretKey(environment, kind string) string {
+	if kind == secretRefreshToken {
+		return urls.Host(environment)
+	}
+	return urls.Host(environment) + "." + kind
+}
+
+func tokenFile(environment, kind string) (string, error) {
 	dir, err := configDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, tokenDir, urls.Host(environment)), nil
+	return filepath.Join(dir, tokenDir, secretKey(environment, kind)), nil
 }
 
-// saveRefreshToken stores the refresh token for r's environment in r.Storage.
-func saveRefreshToken(r *record, token string) error {
+// saveSecret stores a secret for r's environment in r.Storage.
+func saveSecret(r *record, kind, value string) error {
 	if r.Storage == storageFile {
-		path, err := tokenFile(r.Environment)
+		path, err := tokenFile(r.Environment, kind)
 		if err != nil {
 			return err
 		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return fmt.Errorf("create token directory: %w", err)
 		}
-		return os.WriteFile(path, []byte(token), 0o600)
+		return os.WriteFile(path, []byte(value), 0o600)
 	}
-	if err := keyring.Set(keyringService, urls.Host(r.Environment), token); err != nil {
+	if err := keyring.Set(keyringService, secretKey(r.Environment, kind), value); err != nil {
 		return fmt.Errorf("%w; to store it in a file instead, set %s=file", err, EnvTokenStorage)
 	}
 	return nil
 }
 
-// loadRefreshToken returns the stored refresh token for r, or ErrNoSession.
-func loadRefreshToken(r *record) (string, error) {
+// loadSecret returns a stored secret for r, or ErrNoSession.
+func loadSecret(r *record, kind string) (string, error) {
 	if r.Storage == storageFile {
-		path, err := tokenFile(r.Environment)
+		path, err := tokenFile(r.Environment, kind)
 		if err != nil {
 			return "", err
 		}
@@ -170,28 +227,30 @@ func loadRefreshToken(r *record) (string, error) {
 		}
 		return string(data), err
 	}
-	token, err := keyring.Get(keyringService, urls.Host(r.Environment))
+	value, err := keyring.Get(keyringService, secretKey(r.Environment, kind))
 	if errors.Is(err, keyring.ErrNotFound) {
 		return "", ErrNoSession
 	}
-	return token, err
+	return value, err
 }
 
-// deleteRefreshToken removes the stored refresh token for r. A token that is
-// already gone is not an error.
-func deleteRefreshToken(r *record) error {
-	if r.Storage == storageFile {
-		path, err := tokenFile(r.Environment)
-		if err != nil {
+// deleteSecrets removes every secret stored for r. Secrets that are already
+// gone are not an error.
+func deleteSecrets(r *record) error {
+	for _, kind := range []string{secretRefreshToken, secretPlatformToken} {
+		if r.Storage == storageFile {
+			path, err := tokenFile(r.Environment, kind)
+			if err != nil {
+				return err
+			}
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			continue
+		}
+		if err := keyring.Delete(keyringService, secretKey(r.Environment, kind)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 			return err
 		}
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
-	if err := keyring.Delete(keyringService, urls.Host(r.Environment)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-		return err
 	}
 	return nil
 }

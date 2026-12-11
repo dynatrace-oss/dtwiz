@@ -80,12 +80,21 @@ func (c *Client) Login(ctx context.Context, environment string) (*Session, error
 		LoggedInAt:  time.Now().UTC(),
 		Storage:     storageMode(),
 	}
-	if old != nil && old.Storage != r.Storage {
-		if err := deleteRefreshToken(old); err != nil {
-			return nil, fmt.Errorf("remove the previous session: %w", err)
+	if old != nil {
+		// The service user and its token belong to the environment, not to
+		// the login, so a new login keeps them.
+		r.ServiceUser, r.ServiceUserGroup = old.ServiceUser, old.ServiceUserGroup
+		r.TokenVersion = old.TokenVersion
+		if old.Storage != r.Storage {
+			if err := deleteSecrets(old); err != nil {
+				return nil, fmt.Errorf("remove the previous session: %w", err)
+			}
+			r.TokenVersion = 0
 		}
+	} else if u := ix.takeServiceUser(environment); u != nil {
+		r.ServiceUser, r.ServiceUserGroup = u.UUID, u.Group
 	}
-	if err := saveRefreshToken(&r, tokens.RefreshToken); err != nil {
+	if err := saveSecret(&r, secretRefreshToken, tokens.RefreshToken); err != nil {
 		return nil, fmt.Errorf("store the session: %w", err)
 	}
 	ix.put(r)
@@ -96,30 +105,38 @@ func (c *Client) Login(ctx context.Context, environment string) (*Session, error
 }
 
 // reusable reports whether a stored session can serve a new login: it asked
-// for every current scope, and SSO accepts its refresh token. When SSO
-// rotates the refresh token, the new one is stored. Any failure means the
-// session is replaced, so it is not an error.
+// for every current scope, and SSO accepts its refresh token. Any failure
+// means the session is replaced, so it is not an error.
 func (c *Client) reusable(r *record) bool {
 	for _, s := range Scopes {
 		if !slices.Contains(r.Requested, s) {
 			return false
 		}
 	}
-	token, err := loadRefreshToken(r)
-	if err != nil {
-		return false
-	}
-	tokens, err := c.refresh(oauthConfig(r.Environment, Scopes), token)
-	if err != nil {
+	if _, err := c.accessToken(r); err != nil {
 		logger.Debug("stored dtwiz session no longer works, logging in again", "environment", r.Environment, "err", err)
 		return false
 	}
+	return true
+}
+
+// accessToken exchanges r's refresh token for an access token. SSO rotates
+// the refresh token on every exchange, so the new one is stored.
+func (c *Client) accessToken(r *record) (string, error) {
+	token, err := loadSecret(r, secretRefreshToken)
+	if err != nil {
+		return "", err
+	}
+	tokens, err := c.refresh(oauthConfig(r.Environment, Scopes), token)
+	if err != nil {
+		return "", err
+	}
 	if tokens.RefreshToken != "" && tokens.RefreshToken != token {
-		if err := saveRefreshToken(r, tokens.RefreshToken); err != nil {
-			return false
+		if err := saveSecret(r, secretRefreshToken, tokens.RefreshToken); err != nil {
+			return "", fmt.Errorf("store the session: %w", err)
 		}
 	}
-	return true
+	return tokens.AccessToken, nil
 }
 
 // MissingScopes returns the Scopes that s was not granted. SSO drops scopes

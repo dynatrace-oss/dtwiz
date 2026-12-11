@@ -2,6 +2,10 @@ package cmd
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,30 +34,6 @@ func isolateAuth(t *testing.T) {
 	t.Setenv(session.EnvConfig, "")
 	t.Setenv(oauth.EnvTokenStorage, "file")
 	xdg.Reload()
-}
-
-// stubOAuthLogin replaces the browser login and counts how often it runs. The
-// stored session always refreshes, as a live one would.
-func stubOAuthLogin(t *testing.T) *int {
-	t.Helper()
-	calls := 0
-	orig := newOAuthLoginClient
-	newOAuthLoginClient = func() *oauth.Client {
-		return oauth.NewWithAuthenticator(func(_ context.Context, cfg *session.OAuthConfig) (*session.TokenSet, error) {
-			calls++
-			return &session.TokenSet{
-				AccessToken:  "test-access",
-				RefreshToken: "test-refresh",
-				ExpiresIn:    3600,
-				ExpiresAt:    time.Now().Add(time.Hour),
-				Scope:        strings.Join(cfg.Scopes, " "),
-			}, nil
-		}, func(_ *session.OAuthConfig, refreshToken string) (*session.TokenSet, error) {
-			return &session.TokenSet{AccessToken: "test-access", RefreshToken: refreshToken}, nil
-		})
-	}
-	t.Cleanup(func() { newOAuthLoginClient = orig })
-	return &calls
 }
 
 func setEnvironmentFlag(t *testing.T, value string) {
@@ -129,4 +109,70 @@ func TestAuthCmds_FlagOff_ReturnExperimentalErrorWithoutLogin(t *testing.T) {
 			}
 		})
 	}
+}
+
+// stubOAuthLogin replaces the browser login and counts how often it runs. The
+// stored session always refreshes, as a live one would, and provisioning
+// succeeds against a fake IAM API.
+func stubOAuthLogin(t *testing.T) *int {
+	t.Helper()
+	return stubOAuthLoginIAM(t, false)
+}
+
+// stubOAuthLoginIAM is stubOAuthLogin with an IAM API that answers 403 to
+// everything when forbid is set.
+func stubOAuthLoginIAM(t *testing.T, forbid bool) *int {
+	t.Helper()
+	iam := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case forbid:
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":{"code":403,"message":"Permission denied"}}`))
+		case strings.HasSuffix(r.URL.Path, "/service-users"):
+			_, _ = w.Write([]byte(`{"uuid":"test-user","groupUuid":"test-group"}`))
+		case strings.HasSuffix(r.URL.Path, "/platform-token"):
+			_, _ = w.Write([]byte(`{"token":"dt0s16.TEST.secret"}`))
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	t.Cleanup(iam.Close)
+
+	calls := 0
+	orig := newOAuthLoginClient
+	newOAuthLoginClient = func() *oauth.Client {
+		return oauth.NewWithAuthenticator(func(_ context.Context, cfg *session.OAuthConfig) (*session.TokenSet, error) {
+			calls++
+			return &session.TokenSet{
+				AccessToken:  "test-access",
+				RefreshToken: "test-refresh",
+				ExpiresIn:    3600,
+				ExpiresAt:    time.Now().Add(time.Hour),
+				Scope:        strings.Join(cfg.Scopes, " "),
+			}, nil
+		}, func(_ *session.OAuthConfig, refreshToken string) (*session.TokenSet, error) {
+			return &session.TokenSet{AccessToken: "test-access", RefreshToken: refreshToken}, nil
+		}).WithAPI(iam.URL)
+	}
+	t.Cleanup(func() { newOAuthLoginClient = orig })
+	return &calls
+}
+
+// captureAuthOutput returns what fn prints through display.Println, which
+// writes to os.Stdout, and through the colored helpers, which write to
+// color.Output.
+func captureAuthOutput(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	orig := os.Stdout
+	os.Stdout = w
+	colored := captureOutput(t, fn)
+	os.Stdout = orig
+	_ = w.Close()
+	plain, _ := io.ReadAll(r)
+	return string(plain) + colored
 }

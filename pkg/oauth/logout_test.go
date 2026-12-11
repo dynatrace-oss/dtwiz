@@ -128,3 +128,26 @@ func TestLogout_TokenAlreadyGone_StillRemovesSession(t *testing.T) {
 		t.Errorf("session still listed: %v", sessions)
 	}
 }
+
+func TestLogout_RemovesPlatformToken(t *testing.T) {
+	// Arrange
+	isolate(t)
+	client := provisionClient(t, &fakeAuth{}, &fakeIAM{})
+	if _, err := client.PlatformToken(context.Background(), testEnv); err != nil {
+		t.Fatalf("PlatformToken: %v", err)
+	}
+
+	// Act
+	s, err := client.Logout(testEnv)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+	if _, err := keyring.Get("dtwiz", testHost+".platform-token"); err == nil {
+		t.Error("platform token still stored")
+	}
+	if s.ServiceUser != fakeUser {
+		t.Errorf("logout reports service user %q, want %q", s.ServiceUser, fakeUser)
+	}
+}
