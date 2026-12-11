@@ -134,10 +134,10 @@ func removeDotnetArtifacts(paths []string) {
 			err = removeWithRetry(p)
 		}
 		if err != nil {
-			fmt.Printf("  Warning: could not remove %s: %v\n", p, err)
+			display.StepWarn(fmt.Sprintf("Could not remove %s", p), err.Error())
 			continue
 		}
-		fmt.Printf("  Removed %s\n", p)
+		display.Detail("removed %s", p)
 	}
 	// The directory that held them is shared with other runtimes: only an
 	// empty one goes.

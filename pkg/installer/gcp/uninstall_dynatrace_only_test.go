@@ -39,13 +39,13 @@ func TestUninstallDynatraceOnly_DeletesDynatraceSideWithoutGCloud(t *testing.T) 
 		t.Error("expected the connection to be deleted")
 	}
 	// Colored lines (header, left-in-place warning) bypass the stdout capture.
-	assertInOrder(t, out,
-		"Service account "+boundSAEmail+" and its Viewer binding",
-		"Step 1: DT Extensions API: delete monitoring configuration",
-		"Step 2: DT Settings API: delete GCP connection",
-		"Step 1/2: Delete GCP monitoring configuration",
-		"Step 2/2: Delete Dynatrace GCP connection",
-	)
+	// The numbered plan is dry-run/-v only; a regular run prints just the leftovers note.
+	if !strings.Contains(out, "Service account "+boundSAEmail+" and its Viewer binding") {
+		t.Errorf("output missing the left-in-place service account:\n%s", out)
+	}
+	if strings.Contains(out, "Steps to be executed") {
+		t.Errorf("numbered plan must be hidden outside --dry-run/-v:\n%s", out)
+	}
 	if strings.Contains(out, "gcloud ") {
 		t.Errorf("no gcloud step may be previewed or run:\n%s", out)
 	}
