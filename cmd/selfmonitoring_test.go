@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 	"github.com/dynatrace-oss/dtwiz/pkg/recommender"
@@ -379,6 +381,24 @@ func TestInstallEvents_FailureAfterWorkSendsReportThenFailed(t *testing.T) {
 	}
 	if fai.Cmd != "install" || fai.Sub != "otel-node" {
 		t.Errorf("fai cmd/sub = %q/%q, want install/otel-node", fai.Cmd, fai.Sub)
+	}
+}
+
+func TestInstallEvents_GoAndDotnetCarrySubcommandName(t *testing.T) {
+	for _, c := range []*cobra.Command{installOtelGoCmd, installOtelDotnetCmd} {
+		t.Run(c.Use, func(t *testing.T) {
+			// Arrange
+			captured := captureInstallEvents(t)
+
+			// Act
+			fireInstallEvents(c, nil)
+
+			// Assert
+			assertSteps(t, captured, selfmonitoring.StepCompleted)
+			if p := (*captured)[0]; p.Cmd != "install" || p.Sub != c.Use {
+				t.Errorf("cmd/sub = %q/%q, want install/%s", p.Cmd, p.Sub, c.Use)
+			}
+		})
 	}
 }
 
