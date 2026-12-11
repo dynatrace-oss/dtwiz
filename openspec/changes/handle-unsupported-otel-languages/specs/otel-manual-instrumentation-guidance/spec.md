@@ -21,7 +21,6 @@ dtwiz SHALL treat exactly C++, Elixir, Erlang, PHP, Ruby and Rust as languages i
 - **GIVEN** any dtwiz build that contains this change
 - **WHEN** the unsupported-language entries are listed
 - **THEN** no entry names Python, Java, Node.js, Go or .NET
-- **AND** the keys `g` and `n` select nothing
 
 ### Requirement: Project prompt lists unsupported languages with their links
 

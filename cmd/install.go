@@ -193,6 +193,12 @@ var installDockerCmd = &cobra.Command{
 	},
 }
 
+// installOtelCollectorWithProjectFn and watchIngestOtelFn are overridable in tests.
+var (
+	installOtelCollectorWithProjectFn = otel.InstallOtelCollectorWithProject
+	watchIngestOtelFn                 = installer.WatchIngestOtelWithEvent
+)
+
 var installOtelCmd = &cobra.Command{
 	Use:   "otel",
 	Short: "Install OTel Collector and instrument your application",
@@ -209,7 +215,7 @@ var installOtelCmd = &cobra.Command{
 			return err
 		}
 		installer.ResetInstallTelemetry()
-		manualLang, installErr := otel.InstallOtelCollectorWithProject(envURL, classicTok, platformTok, otelProject, installDryRun)
+		manualLang, installErr := installOtelCollectorWithProjectFn(envURL, classicTok, platformTok, otelProject, installDryRun)
 		fireInstallEvents(cmd, installErr)
 		if installErr != nil {
 			if errors.Is(installErr, installer.ErrInstallCancelled) {
@@ -218,7 +224,7 @@ var installOtelCmd = &cobra.Command{
 			return installErr
 		}
 		if !installDryRun {
-			installer.WatchIngestOtelWithEvent(envURL, platformTok, StartTime.UTC().Format(installer.IngestTimeFormat), manualLang, buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
+			watchIngestOtelFn(envURL, platformTok, StartTime.UTC().Format(installer.IngestTimeFormat), manualLang, buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
 		}
 		return nil
 	},

@@ -19,10 +19,6 @@ import (
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
 
-// dotNetManualSlug is the manual-languages slug of .NET; the manual-languages
-// list hides .NET while the flag is on, because it is offered as a project.
-const dotNetManualSlug = "dotnet"
-
 // dotnetAutoLogDirVar names the directory the instrumentation writes its logs to.
 const dotnetAutoLogDirVar = "OTEL_DOTNET_AUTO_LOG_DIRECTORY"
 

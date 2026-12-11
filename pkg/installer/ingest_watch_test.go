@@ -1713,3 +1713,61 @@ func TestWatchIngest_NoExitOnData_KeepsPollingAfterData(t *testing.T) {
 		t.Errorf("last frame is missing the Press Enter hint: %q", lastWatchFrame(out))
 	}
 }
+
+func TestRenderManualLangFooter_Language(t *testing.T) {
+	// Arrange
+	var buf strings.Builder
+	linkFn := func(_, label string) string { return label }
+
+	// Act
+	renderManualLangFooter(&buf, "ruby", color.New(), linkFn)
+
+	// Assert
+	want := " 👉 Instrument your Ruby app\n    → https://dt-url.net/otel-ruby\n"
+	if buf.String() != want {
+		t.Errorf("footer = %q, want %q", buf.String(), want)
+	}
+}
+
+func TestRenderManualLangFooter_Other(t *testing.T) {
+	// Arrange
+	var buf strings.Builder
+	linkFn := func(_, label string) string { return label }
+
+	// Act
+	renderManualLangFooter(&buf, "other", color.New(), linkFn)
+
+	// Assert
+	want := " 👉 Browse OTel instrumentation walkthroughs\n    → https://dt-url.net/otel-walkthroughs\n"
+	if buf.String() != want {
+		t.Errorf("footer = %q, want %q", buf.String(), want)
+	}
+}
+
+func TestRenderManualLangFooter_Empty(t *testing.T) {
+	// Arrange
+	var buf strings.Builder
+	linkFn := func(_, label string) string { return label }
+
+	// Act
+	renderManualLangFooter(&buf, "", color.New(), linkFn)
+
+	// Assert
+	if buf.Len() != 0 {
+		t.Errorf("footer without a selected language = %q, want empty", buf.String())
+	}
+}
+
+func TestRenderManualLangFooter_UnknownSlug(t *testing.T) {
+	// Arrange
+	var buf strings.Builder
+	linkFn := func(_, label string) string { return label }
+
+	// Act
+	renderManualLangFooter(&buf, "go", color.New(), linkFn)
+
+	// Assert
+	if buf.Len() != 0 {
+		t.Errorf("footer for an unknown slug = %q, want empty", buf.String())
+	}
+}

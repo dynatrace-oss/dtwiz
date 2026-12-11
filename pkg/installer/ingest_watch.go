@@ -20,6 +20,7 @@ import (
 	"github.com/dynatrace-oss/dtctl/sdk/httpclient"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/internal/otelguide"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
 
@@ -122,8 +123,8 @@ type watchOptions struct {
 	// cloudInstall shows the "See your cloud resources in the Clouds app" footer
 	// instead of the QuickStart link.
 	cloudInstall bool
-	// manualLang is the URL slug of a language the user selected for manual
-	// instrumentation (e.g. "go", "php"); it adds a call to action to the footer.
+	// manualLang is the guide slug of a language the user selected for manual
+	// instrumentation (e.g. "php"); it adds a call to action to the footer.
 	manualLang string
 	// exitOnData ends the session after the first poll that finds data, and at the
 	// timeout without asking whether to continue. Only `dtwiz watch` sets it.
@@ -165,8 +166,8 @@ func WatchIngestStandalone(envURL, pToken, fromClause string, exitOnData bool, o
 }
 
 // WatchIngestOtelWithEvent is like WatchIngestWithEvent but also shows a call to
-// action to instrument the application when manualLang is the URL slug of a
-// language the user selected for manual instrumentation (e.g. "go", "php").
+// action to instrument the application when manualLang is the guide slug of a
+// language the user selected for manual instrumentation (e.g. "php").
 func WatchIngestOtelWithEvent(envURL, pToken, fromClause, manualLang string, onSnapshot, onComplete func(WatchSessionResult)) {
 	watchIngest(watchOptions{
 		envURL: envURL, platformToken: pToken, from: fromClause,
@@ -207,18 +208,6 @@ func WatchIngestAWSWithEvent(envURL, pToken, fromClause string, statusCh <-chan 
 		statusCh: statusCh, awsAccountID: awsAccountID, cloudInstall: true,
 		onSnapshot: onSnapshot, onComplete: onComplete,
 	})
-}
-
-// otelLangNames maps a manual-language URL slug to its display name.
-var otelLangNames = map[string]string{
-	"php":    "PHP",
-	"cpp":    "C++",
-	"dotnet": ".NET",
-	"elixir": "Elixir",
-	"erlang": "Erlang",
-	"go":     "Go",
-	"ruby":   "Ruby",
-	"rust":   "Rust",
 }
 
 func watchIngest(opts watchOptions) (result WatchSessionResult) {
@@ -392,21 +381,7 @@ func watchIngest(opts watchOptions) (result WatchSessionResult) {
 		// Footer
 		separator := " ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
 		highlight.Fprint(&buf, separator)
-		if opts.manualLang != "" {
-			if opts.manualLang == "other" {
-				otelURL := "https://dt-url.net/otel-walkthroughs"
-				highlight.Fprintf(&buf, " 👉 Browse OTel instrumentation walkthroughs\n")
-				fmt.Fprintf(&buf, "    %s\n", linkFn(otelURL, "→ "+otelURL))
-			} else {
-				langName := otelLangNames[opts.manualLang]
-				if langName == "" {
-					langName = opts.manualLang
-				}
-				otelURL := "https://dt-url.net/otel-" + opts.manualLang
-				highlight.Fprintf(&buf, " 👉 Instrument your %s app\n", langName)
-				fmt.Fprintf(&buf, "    %s\n", linkFn(otelURL, "→ "+otelURL))
-			}
-		}
+		renderManualLangFooter(&buf, opts.manualLang, highlight, linkFn)
 		if opts.cloudInstall {
 			highlight.Fprintf(&buf, " 👉 See your cloud resources in the Clouds app\n")
 			fmt.Fprintf(&buf, "    %s\n", linkFn(appsURL+"/ui/apps/dynatrace.clouds/smartscape/services", "→ Open Clouds"))
@@ -442,6 +417,19 @@ func watchIngest(opts watchOptions) (result WatchSessionResult) {
 			return
 		}
 	}
+}
+
+// renderManualLangFooter writes the footer lines that point to the
+// instrumentation guide of the language the user selected. It writes nothing
+// when no language was selected or the slug is unknown.
+func renderManualLangFooter(buf *strings.Builder, slug string, highlight *color.Color, linkFn func(string, string) string) {
+	lang, ok := otelguide.BySlug(slug)
+	if !ok {
+		return
+	}
+	title, guideURL := otelguide.FooterLine(lang)
+	highlight.Fprintf(buf, " 👉 %s\n", title)
+	fmt.Fprintf(buf, "    %s\n", linkFn(guideURL, "→ "+guideURL))
 }
 
 func renderWatchSections(buf *strings.Builder, state watchState, appsURL string, highlight, dim, bold *color.Color, linkFn func(string, string) string) {

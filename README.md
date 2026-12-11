@@ -203,6 +203,8 @@ dtwiz install otel --project ./my-service
 dtwiz install otel-python --project ./my-python-app
 ```
 
+dtwiz cannot instrument PHP, Ruby, Rust, Elixir or Erlang applications automatically. When `install otel --project` points at such a project (found by `composer.json`, `Gemfile`, `Cargo.toml`, `mix.exs` or `rebar.config`), dtwiz prints the link to the language's instrumentation guide and installs the OTel Collector without instrumentation. A directory with no known project fails with `no project found in <path>`.
+
 ### `--host-property <KEY[=VALUE]>`
 
 Assign custom host properties when installing OneAgent, for example to carry team, environment, or cost-center tags. Repeatable. Each value is passed to the OneAgent installer as `--set-host-property` and may contain only letters, digits, `.`, `_`, and `-`. _(Experimental; enable with `--oneagent-host-properties` or `DTWIZ_ONEAGENT_HOST_PROPERTIES=true`.)_

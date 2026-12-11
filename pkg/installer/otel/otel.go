@@ -16,6 +16,7 @@ import (
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/internal/otelguide"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/internal/rum"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
@@ -406,40 +407,6 @@ func detectAllProjects(runtimes []runtimeInfo, roots []string) []detectedProject
 	return all
 }
 
-// manualLanguageEntry describes a language that dtwiz does not auto-instrument.
-// The user can select it to receive an OTel instrumentation guide after install.
-type manualLanguageEntry struct {
-	Key     string // single-character selection key
-	Name    string // display name
-	URLSlug string // slug for https://dt-url.net/otel-<slug>
-}
-
-var manualLanguages = []manualLanguageEntry{
-	{Key: "g", Name: "Go", URLSlug: "go"},
-	{Key: "n", Name: ".NET", URLSlug: "dotnet"},
-	{Key: "p", Name: "PHP", URLSlug: "php"},
-	{Key: "c", Name: "C++", URLSlug: "cpp"},
-	{Key: "r", Name: "Ruby", URLSlug: "ruby"},
-	{Key: "u", Name: "Rust", URLSlug: "rust"},
-	{Key: "e", Name: "Elixir", URLSlug: "elixir"},
-	{Key: "l", Name: "Erlang", URLSlug: "erlang"},
-	{Key: "o", Name: "Other language", URLSlug: "other"},
-}
-
-// activeManualLanguages returns the manual-instruction languages offered to the
-// user. Go and .NET are dropped because they are auto-instrumented and offered
-// as detected projects.
-func activeManualLanguages() []manualLanguageEntry {
-	langs := make([]manualLanguageEntry, 0, len(manualLanguages))
-	for _, lang := range manualLanguages {
-		if lang.URLSlug == "go" || lang.URLSlug == dotNetManualSlug {
-			continue
-		}
-		langs = append(langs, lang)
-	}
-	return langs
-}
-
 func printProjectList(projects []detectedProject) {
 	for i, p := range projects {
 		line := fmt.Sprintf("  [%d]  %s  %s  (%s)", i+1, p.Runtime, p.Path, strings.Join(p.Markers, ", "))
@@ -463,10 +430,7 @@ func printProjectList(projects []detectedProject) {
 		fmt.Println(line)
 	}
 	fmt.Println()
-	display.ColorMuted.Println("  Following languages don't support automatic project detection yet:")
-	for _, lang := range activeManualLanguages() {
-		fmt.Printf("  [%s]  %-14s — OTel instrumentation guide shown after install\n", lang.Key, lang.Name)
-	}
+	otelguide.PrintMenu(os.Stdout)
 	fmt.Println()
 	fmt.Println("  [s]  Skip — I already have my application instrumented with OpenTelemetry or just want host monitoring")
 }
@@ -485,10 +449,8 @@ func selectProject(projects []detectedProject) (detectedProject, string, bool) {
 	if answer == "" || answer == "s" {
 		return detectedProject{}, "", false
 	}
-	for _, lang := range activeManualLanguages() {
-		if answer == lang.Key {
-			return detectedProject{}, lang.URLSlug, true
-		}
+	if lang, ok := otelguide.ByKey(answer); ok {
+		return detectedProject{}, lang.Slug(), true
 	}
 	num, err := strconv.Atoi(answer)
 	if err != nil || num < 1 || num > len(projects) {
@@ -529,7 +491,7 @@ func createRuntimePlan(proj detectedProject, httpPort int, token, envURL, platfo
 
 var createRuntimePlanFn = createRuntimePlan
 
-// inferRuntimeFromPath returns "Java", "Node.js", "Python", "Go", ".NET" (flag-gated), or "" based on which
+// inferRuntimeFromPath returns "Java", "Node.js", "Python", "Go", ".NET", or "" based on which
 // marker files or directories are present directly inside path.
 func inferRuntimeFromPath(path string) string {
 	hasFile := func(name string) bool {
@@ -561,7 +523,7 @@ func inferRuntimeFromPath(path string) string {
 }
 
 // InstallOtelCollector installs the OTel Collector with interactive project selection.
-// Returns the URL slug of the manually-selected language (e.g. "go", "php") when
+// Returns the guide slug of the manually-selected language (e.g. "php") when
 // the user chose a language that requires manual instrumentation; empty otherwise.
 func InstallOtelCollector(envURL, token, platformToken string, dryRun bool) (string, error) {
 	return InstallOtelCollectorWithProject(envURL, token, platformToken, "", dryRun)
@@ -569,11 +531,28 @@ func InstallOtelCollector(envURL, token, platformToken string, dryRun bool) (str
 
 // InstallOtelCollectorWithProject installs the OTel Collector, optionally with
 // auto-instrumentation for a pre-selected project path.
-// Returns the URL slug of the manually-selected language when the user chose one.
+// Returns the guide slug of the manually-selected language when the user chose one.
+// When projectPath holds no project of an auto-instrumented runtime but the marker
+// of a language dtwiz cannot instrument, it installs the collector only and returns
+// that language's guide slug. When projectPath holds no known marker at all, it
+// returns the error "no project found in <projectPath>" before printing anything.
 func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath string, dryRun bool) (string, error) {
+	// For --project, find the runtime, or else a language dtwiz cannot
+	// instrument, before anything is printed.
+	var rt string
+	var guide otelguide.Language
+	var guideMarker string
 	if projectPath != "" {
 		if _, err := os.Stat(projectPath); err != nil {
 			return "", fmt.Errorf("project path not found: %s", projectPath)
+		}
+		rt = inferRuntimeFromPath(projectPath)
+		if rt == "" {
+			var found bool
+			guide, guideMarker, found = otelguide.DetectInDir(projectPath)
+			if !found {
+				return "", fmt.Errorf("no project found in %s", projectPath)
+			}
 		}
 	}
 
@@ -608,11 +587,15 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 	var plan InstrumentationPlan
 	var planProj detectedProject
 	var manualLang string
-	if projectPath != "" {
-		rt := inferRuntimeFromPath(projectPath)
-		if rt == "" {
-			return "", fmt.Errorf("could not detect runtime from project path: %s", projectPath)
-		}
+	switch {
+	case projectPath != "" && rt == "":
+		// A language dtwiz cannot instrument: show its guide and install the
+		// collector only.
+		logger.Debug("unsupported language detected", "path", projectPath, "language", guide.Slug(), "marker", guideMarker)
+		otelguide.PrintDetected(os.Stdout, guide, projectPath, guideMarker)
+		fmt.Println()
+		manualLang = guide.Slug()
+	case projectPath != "":
 		projects := []ScannedProject{{Path: projectPath}}
 		switch rt {
 		case "Java":
@@ -629,7 +612,7 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 		proj := detectedProject{ScannedProject: projects[0], Runtime: rt}
 		plan = createRuntimePlanFn(proj, cp.httpPort, token, envURL, platformToken)
 		planProj = proj
-	} else {
+	default:
 		roots, err := selectScanRoots()
 		if err != nil {
 			return "", err
@@ -650,6 +633,10 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 			}
 			if lang != "" {
 				manualLang = lang
+				if guide, found := otelguide.BySlug(lang); found {
+					fmt.Println()
+					otelguide.PrintSelected(os.Stdout, guide)
+				}
 				break
 			}
 			plan = createRuntimePlanFn(selected, cp.httpPort, token, envURL, platformToken)

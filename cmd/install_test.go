@@ -13,6 +13,7 @@ import (
 
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/selfmonitoring"
 )
 
 func TestInstallOtelNodeCmd_Registered(t *testing.T) {
@@ -294,5 +295,58 @@ func TestInstallOtelCmd_HasNoServiceNameFlag(t *testing.T) {
 	// Assert
 	if flag != nil {
 		t.Error("install otel must not offer --service-name")
+	}
+}
+
+func TestInstallOtel_ProjectUnsupportedLanguagePassesSlug(t *testing.T) {
+	// Arrange
+	origEnvironmentFlag, origPlatformTokenFlag, origAccessTokenFlag := environmentFlag, platformTokenFlag, accessTokenFlag
+	origProject, origDryRun := otelProject, installDryRun
+	origInstall, origWatch := installOtelCollectorWithProjectFn, watchIngestOtelFn
+	t.Cleanup(func() {
+		environmentFlag, platformTokenFlag, accessTokenFlag = origEnvironmentFlag, origPlatformTokenFlag, origAccessTokenFlag
+		otelProject, installDryRun = origProject, origDryRun
+		installOtelCollectorWithProjectFn, watchIngestOtelFn = origInstall, origWatch
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer srv.Close()
+	environmentFlag, platformTokenFlag, accessTokenFlag = srv.URL, "dt0s16.platform", ""
+	otelProject, installDryRun = "./rust-app", false
+
+	var installedProject string
+	installOtelCollectorWithProjectFn = func(_, _, _, projectPath string, _ bool) (string, error) {
+		installedProject = projectPath
+		return "rust", nil
+	}
+	var watchedSlug string
+	watchIngestOtelFn = func(_, _, _, manualLang string, _, _ func(installer.WatchSessionResult)) {
+		watchedSlug = manualLang
+	}
+	events := captureEvents(t)
+
+	// Act
+	err := installOtelCmd.RunE(installOtelCmd, nil)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("RunE() error = %v", err)
+	}
+	if installedProject != "./rust-app" {
+		t.Errorf("installer got project %q, want %q", installedProject, "./rust-app")
+	}
+	if watchedSlug != "rust" {
+		t.Errorf("watch got slug %q, want %q", watchedSlug, "rust")
+	}
+	completed := false
+	for _, event := range *events {
+		if event.StepID == selfmonitoring.StepCompleted {
+			completed = true
+		}
+	}
+	if !completed {
+		t.Errorf("no %q event fired, got %+v", selfmonitoring.StepCompleted, *events)
 	}
 }
