@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- With the `oauth-login` flag, commands use dtwiz's platform token when neither `--platform-token` nor `DT_PLATFORM_TOKEN` is set, creating it if needed. Without `--environment` or `DT_ENVIRONMENT`, they use dtctl's current context when dtwiz is logged in to it. `dtwiz status` shows which credential is in use.
+
 ## [1.19.0] - 2026-12-21
 
 ### Added
