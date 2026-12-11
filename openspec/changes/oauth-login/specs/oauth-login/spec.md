@@ -168,4 +168,4 @@ When the `oauth-login` feature flag is enabled, `dtwiz status` SHALL show which 
 
 - **GIVEN** the `oauth-login` feature flag is enabled and the credential is the provisioned dtwiz token
 - **WHEN** the user runs `dtwiz status`
-- **THEN** the output shows `dtwiz login`, the service user name, and the token expiry
+- **THEN** the output shows `dtwiz login`, the service user name, and that the token doesn't expire (dtwiz creates it without an expiry, as QuickStart does)

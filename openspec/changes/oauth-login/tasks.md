@@ -17,11 +17,11 @@
 
 ## 4. Credential source
 
-- [ ] 4.1 Add the provisioned dtwiz token as the third source in `getDtEnvironment`, only when the flag is on, including the environment from dtctl's current context and the missing-scope check. Verify with `cmd/auth_test.go` cases for each scenario in the spec's "Credential source order" requirement.
+- [x] 4.1 Add the provisioned dtwiz token as the third source in `getDtEnvironment`, only when the flag is on, including the environment from dtctl's current context and the missing-scope check. Verify with `cmd/credentials_test.go` cases for each scenario in the spec's "Credential source order" requirement.
 
 ## 5. Status
 
-- [ ] 5.1 Show the credential source in `dtwiz status` when the flag is on. Verify with a `cmd/status_test.go` case asserting the line and that no token text appears.
+- [x] 5.1 Show the credential source in `dtwiz status` when the flag is on. Verify with `cmd/credentials_test.go` cases asserting the line and that no token text appears.
 
 ## 6. Service-user token
 

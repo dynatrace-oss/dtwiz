@@ -92,7 +92,7 @@ Only the **platform token** (`dt0s16.*`) is used. The Classic API access token (
 
 `AuthHeader()`: `dt0c01.*` → `Api-Token <token>`, everything else → `Bearer <token>`.
 
-Credentials resolved from: `--environment` flag → `DT_ENVIRONMENT` env var; `--platform-token` flag → `DT_PLATFORM_TOKEN` env var. When `--access-token` is absent (the default), the platform token is used for all API calls including the Classic API.
+Credentials resolved from: `--environment` flag → `DT_ENVIRONMENT` env var; `--platform-token` flag → `DT_PLATFORM_TOKEN` env var → with the `oauth-login` flag, dtwiz's platform token from `dtwiz auth login` (`cmd/credentials.go`; without an environment, dtctl's current context is used when dtwiz is logged in to it). When `--access-token` is absent (the default), the platform token is used for all API calls including the Classic API.
 
 ## Key design rules
 
