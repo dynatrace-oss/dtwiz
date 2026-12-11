@@ -1,0 +1,262 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/dynatrace-oss/dtctl/sdk/session"
+
+	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
+	"github.com/dynatrace-oss/dtwiz/pkg/oauth"
+)
+
+const (
+	testEnv          = "https://abc12345.apps.dynatrace.com"
+	testDtwizToken   = "dt0s16.TEST.secret"
+	testEnvVarToken  = "dt0s16.ENV.secret"
+	testFlagToken    = "dt0s16.FLAG.secret"
+	errNoPlatformTok = "no Dynatrace platform token configured"
+)
+
+// logInForTest runs dtwiz auth login for environment against the stubbed
+// browser login and IAM API, and returns its error.
+func logInForTest(t *testing.T, environment string) error {
+	t.Helper()
+	setEnvironmentFlag(t, environment)
+	authLoginCmd.SetContext(context.Background())
+	var err error
+	captureAuthOutput(t, func() { err = authLoginCmd.RunE(authLoginCmd, nil) })
+	return err
+}
+
+// clearPlatformToken unsets --platform-token and DT_PLATFORM_TOKEN.
+func clearPlatformToken(t *testing.T) {
+	t.Helper()
+	orig := platformTokenFlag
+	platformTokenFlag = ""
+	t.Cleanup(func() { platformTokenFlag = orig })
+	t.Setenv("DT_PLATFORM_TOKEN", "")
+}
+
+// setDtctlContext writes a dtctl config whose current context points at environment.
+func setDtctlContext(t *testing.T, environment string) {
+	t.Helper()
+	cfg := session.NewConfig()
+	cfg.SetContext("prod", environment, "prod-oauth")
+	cfg.CurrentContext = "prod"
+	if err := cfg.SaveTo(session.DefaultConfigPath()); err != nil {
+		t.Fatalf("write dtctl config: %v", err)
+	}
+}
+
+// loggedIn sets up a dtwiz login with a stored platform token for testEnv.
+func loggedIn(t *testing.T) {
+	t.Helper()
+	featureflags.SetCLIOverrideForTest(t, featureflags.OAuthLogin, true)
+	isolateAuth(t)
+	stubOAuthLogin(t)
+	if err := logInForTest(t, testEnv); err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	clearPlatformToken(t)
+}
+
+func TestGetDtEnvironment_LoggedIn_UsesDtwizToken(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+
+	// Act
+	envURL, _, platformTok, err := getDtEnvironment()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if envURL != testEnv || platformTok != testDtwizToken {
+		t.Errorf("got (%q, %q), want (%q, the dtwiz token)", envURL, platformTok, testEnv)
+	}
+}
+
+func TestGetDtEnvironment_EnvVarWinsOverLogin(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	t.Setenv("DT_PLATFORM_TOKEN", testEnvVarToken)
+
+	// Act
+	_, _, platformTok, err := getDtEnvironment()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if platformTok != testEnvVarToken {
+		t.Error("the dtwiz token was used instead of DT_PLATFORM_TOKEN")
+	}
+}
+
+func TestGetDtEnvironment_FlagOff_IgnoresLogin(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	featureflags.SetCLIOverrideForTest(t, featureflags.OAuthLogin, false)
+	newOAuthLoginClient = func() *oauth.Client {
+		t.Fatal("the OAuth client was created with the flag off")
+		return nil
+	}
+
+	// Act
+	_, _, _, err := getDtEnvironment()
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), errNoPlatformTok) {
+		t.Fatalf("err = %v, want %q", err, errNoPlatformTok)
+	}
+	if strings.Contains(err.Error(), "dtwiz auth login") {
+		t.Error("the error suggests dtwiz auth login with the flag off")
+	}
+}
+
+func TestGetDtEnvironment_NoEnvironment_UsesDtctlContext(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	setDtctlContext(t, testEnv)
+	setEnvironmentFlag(t, "")
+
+	// Act
+	envURL, _, platformTok, err := getDtEnvironment()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if envURL != testEnv || platformTok != testDtwizToken {
+		t.Errorf("got (%q, %q), want dtctl's environment and the dtwiz token", envURL, platformTok)
+	}
+}
+
+func TestGetDtEnvironment_DtctlContextWithoutLogin_NotUsed(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	setDtctlContext(t, "https://other123.apps.dynatrace.com")
+	setEnvironmentFlag(t, "")
+
+	// Act
+	_, _, _, err := getDtEnvironment()
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "no Dynatrace environment URL configured") {
+		t.Errorf("err = %v, want the missing-environment error", err)
+	}
+}
+
+func TestGetDtEnvironment_NotLoggedIn_SuggestsLogin(t *testing.T) {
+	// Arrange
+	featureflags.SetCLIOverrideForTest(t, featureflags.OAuthLogin, true)
+	isolateAuth(t)
+	stubOAuthLogin(t)
+	setEnvironmentFlag(t, testEnv)
+	clearPlatformToken(t)
+
+	// Act
+	_, _, _, err := getDtEnvironment()
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), errNoPlatformTok) || !strings.Contains(err.Error(), "dtwiz auth login") {
+		t.Errorf("err = %v, want %q with a dtwiz auth login hint", err, errNoPlatformTok)
+	}
+}
+
+func TestGetDtEnvironment_ProvisioningForbidden_NamesPermissions(t *testing.T) {
+	// Arrange
+	featureflags.SetCLIOverrideForTest(t, featureflags.OAuthLogin, true)
+	isolateAuth(t)
+	stubOAuthLoginIAM(t, true)
+	if err := logInForTest(t, testEnv); !errors.Is(err, oauth.ErrProvisioningNotAllowed) {
+		t.Fatalf("login: %v, want ErrProvisioningNotAllowed", err)
+	}
+	clearPlatformToken(t)
+
+	// Act
+	_, _, _, err := getDtEnvironment()
+
+	// Assert
+	if !errors.Is(err, oauth.ErrProvisioningNotAllowed) {
+		t.Fatalf("err = %v, want ErrProvisioningNotAllowed", err)
+	}
+	for _, want := range append(oauth.ProvisioningPermissions, "--platform-token") {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error does not mention %s: %v", want, err)
+		}
+	}
+}
+
+func TestStatusCredential_Sources(t *testing.T) {
+	tests := []struct {
+		name       string
+		flagToken  string
+		envToken   string
+		wantToken  string
+		wantSource string
+	}{
+		{"flag", testFlagToken, testEnvVarToken, testFlagToken, "--platform-token"},
+		{"env var", "", testEnvVarToken, testEnvVarToken, "DT_PLATFORM_TOKEN"},
+		{"login", "", "", testDtwizToken, "dtwiz login (service user dtwiz-service-user, the token doesn't expire)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			loggedIn(t)
+			platformTokenFlag = tt.flagToken
+			t.Setenv("DT_PLATFORM_TOKEN", tt.envToken)
+
+			// Act
+			envURL, token, source := statusCredential()
+
+			// Assert
+			if envURL != testEnv || token != tt.wantToken || source != tt.wantSource {
+				t.Errorf("got (%q, %q, %q), want (%q, %q, %q)", envURL, token, source, testEnv, tt.wantToken, tt.wantSource)
+			}
+			if strings.Contains(source, "dt0s16") {
+				t.Error("the source contains a token")
+			}
+		})
+	}
+}
+
+func TestStatusCredential_LoggedInWithoutToken_CreatesNothing(t *testing.T) {
+	// Arrange
+	featureflags.SetCLIOverrideForTest(t, featureflags.OAuthLogin, true)
+	isolateAuth(t)
+	stubOAuthLoginIAM(t, true)
+	_ = logInForTest(t, testEnv)
+	clearPlatformToken(t)
+	newOAuthLoginClient = func() *oauth.Client {
+		t.Fatal("status created an OAuth client")
+		return nil
+	}
+
+	// Act
+	_, token, source := statusCredential()
+
+	// Assert
+	if token != "" || !strings.Contains(source, "no platform token yet") {
+		t.Errorf("got (%q, %q), want no token and a note that none exists yet", token, source)
+	}
+}
+
+func TestStatusCredential_NothingConfigured_NoSource(t *testing.T) {
+	// Arrange
+	featureflags.SetCLIOverrideForTest(t, featureflags.OAuthLogin, true)
+	isolateAuth(t)
+	setEnvironmentFlag(t, testEnv)
+	clearPlatformToken(t)
+
+	// Act
+	_, token, source := statusCredential()
+
+	// Assert
+	if token != "" || source != "" {
+		t.Errorf("got (%q, %q), want nothing", token, source)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"github.com/dynatrace-oss/dtctl/sdk/httpclient"
 	"github.com/dynatrace-oss/dtctl/sdk/urls"
 
+	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
@@ -54,11 +55,21 @@ func platformToken() string {
 	return os.Getenv("DT_PLATFORM_TOKEN")
 }
 
-// getDtEnvironment resolves the environment URL and raw tokens from flags/env vars.
+// getDtEnvironment resolves the environment URL and raw tokens from flags/env vars,
+// then, with the oauth-login flag on, from dtwiz auth login.
 // platformTok is required. accessTok may be empty when not configured.
 func getDtEnvironment() (envURL, accessTok, platformTok string, err error) {
 	envURL = environmentHint()
 	platformTok = platformToken()
+	if platformTok == "" {
+		loginEnv, loginTok, err := loginPlatformToken()
+		if err != nil {
+			return "", "", "", err
+		}
+		if loginTok != "" {
+			envURL, platformTok = loginEnv, loginTok
+		}
+	}
 
 	var missing []string
 	if envURL == "" {
@@ -78,11 +89,15 @@ func getDtEnvironment() (envURL, accessTok, platformTok string, err error) {
 	}
 
 	if platformTok == "" {
+		hint := ""
+		if featureflags.IsEnabled(featureflags.OAuthLogin) {
+			hint = "\nOr log in with: dtwiz auth login"
+		}
 		return "", "", "", fmt.Errorf(
 			"no Dynatrace platform token configured\n\n"+
 				"Set one with --platform-token or the DT_PLATFORM_TOKEN env var:\n"+
-				"  export DT_PLATFORM_TOKEN=dt0s16.****: %w",
-			&installer.ConfigError{MissingFields: missing},
+				"  export DT_PLATFORM_TOKEN=dt0s16.****%s: %w",
+			hint, &installer.ConfigError{MissingFields: missing},
 		)
 	}
 
