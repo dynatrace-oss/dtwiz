@@ -89,9 +89,15 @@ func statusCredential() (envURL, token, source string) {
 	if err != nil {
 		return loginEnv, "", "dtwiz login (no platform token yet; the next command creates one)"
 	}
-	name := t.ServiceUserName
-	if name == "" {
-		name = t.ServiceUser
+	return loginEnv, t.Token, fmt.Sprintf("dtwiz login (service user %s, the token doesn't expire)", serviceUserLabel(t.ServiceUserName, t.ServiceUser))
+}
+
+// serviceUserLabel names a service user the way Identity & access management
+// lists it, falling back to the UUID for service users created before dtwiz
+// stored names.
+func serviceUserLabel(name, uuid string) string {
+	if name != "" {
+		return name
 	}
-	return loginEnv, t.Token, fmt.Sprintf("dtwiz login (service user %s, the token doesn't expire)", name)
+	return uuid
 }

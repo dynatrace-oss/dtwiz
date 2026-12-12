@@ -104,7 +104,7 @@ func TestAuthLoginCmd_CreatesPlatformToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
-	if !strings.Contains(out, "Created dtwiz's platform token for service user test-user.") {
+	if !strings.Contains(out, "Created dtwiz's platform token for service user dtwiz-service-user.") {
 		t.Errorf("output does not report the new token:\n%s", out)
 	}
 	if strings.Contains(out, "dt0s16.TEST") {

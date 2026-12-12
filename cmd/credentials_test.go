@@ -260,3 +260,23 @@ func TestStatusCredential_NothingConfigured_NoSource(t *testing.T) {
 		t.Errorf("got (%q, %q), want nothing", token, source)
 	}
 }
+
+func TestServiceUserLabel(t *testing.T) {
+	tests := []struct {
+		name, serviceUser, uuid, want string
+	}{
+		{"name stored", "dtwiz-service-user (a@b.c)", "1234", "dtwiz-service-user (a@b.c)"},
+		{"created before names were stored", "", "1234", "1234"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := serviceUserLabel(tt.serviceUser, tt.uuid)
+
+			// Assert
+			if got != tt.want {
+				t.Errorf("serviceUserLabel = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
