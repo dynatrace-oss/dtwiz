@@ -49,10 +49,11 @@ type record struct {
 
 func (r *record) session() *Session {
 	return &Session{
-		Environment: r.Environment,
-		Scopes:      slices.Clone(r.Scopes),
-		LoggedInAt:  r.LoggedInAt,
-		ServiceUser: r.ServiceUser,
+		Environment:     r.Environment,
+		Scopes:          slices.Clone(r.Scopes),
+		LoggedInAt:      r.LoggedInAt,
+		ServiceUser:     r.ServiceUser,
+		ServiceUserName: r.ServiceUserName,
 	}
 }
 

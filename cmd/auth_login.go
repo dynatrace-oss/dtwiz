@@ -82,7 +82,7 @@ func provisionToken(ctx context.Context, client *oauth.Client, environment strin
 		return fmt.Errorf("create dtwiz's platform token: %w", err)
 	}
 	if t.Created {
-		display.Println("Created dtwiz's platform token for service user %s.", t.ServiceUser)
+		display.Println("Created dtwiz's platform token for service user %s.", serviceUserLabel(t.ServiceUserName, t.ServiceUser))
 	}
 	return nil
 }
