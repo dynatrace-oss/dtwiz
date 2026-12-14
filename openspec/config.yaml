@@ -47,7 +47,7 @@ rules:
     - Context references proposal.md for motivation instead of restating it, then lists only the current-state facts that shape the approach, naming real files and functions
     - State external facts (upstream releases, CLI output, APIs) against a named version and date; if they are not verified yet, add a preparation task that verifies them and records the result in design.md
     - Number every decision and title it with the choice made, as in "### D3. Availability becomes data", never a topic such as "Error handling"; other artifacts and later changes cite decisions as "design D3"
-    - Each decision states what is decided, why, and at least one alternative with the reason it was rejected ("*Alternative:* ... (rejected because ...)")
+    - Each decision states what is decided, why, and at least one alternative with the reason it was rejected; list the alternatives at the end of the decision as a Markdown list, one alternative per item, each item in the form "- *Alternative:* ... (rejected because ...)", never as consecutive sentences in one paragraph
     - Show contracts, not implementations, using layering diagrams, type and function signatures, the file new code goes into, and the exact user-facing strings (error texts, headings, JSON field names); no function bodies
     - When an in-flight change touches the same code, add a coordination decision naming that change, the shared files, who resolves the conflict, and which behavior stays true once both land
     - Every non-goal gives its reason and where the work goes instead (follow-up change, later step, never)
@@ -60,7 +60,8 @@ rules:
     - Document feature flag dependencies directly in scenarios
     - Title each requirement with the behavior it guarantees, as in "Guidance outcome exits as a configuration failure"
     - Make scenarios concrete, with named fixtures (paths, file names, accounts), the exact command run, and exact user-facing output and error strings
-    - Include negative assertions where they matter ("nothing is deleted", "no preview is printed") and an "unchanged" scenario for neighbouring behavior that must not move
+    - Include negative assertions where they matter ("nothing is deleted", "no preview is printed") and an "unchanged" scenario for neighbouring behavior that must not move; a negative assertion must exclude a wrong outcome that is still plausible and that the positive assertions do not already exclude, never only state that old text or behavior is gone (that check belongs in the change's tests)
+    - Write specs so they stay true after archive; never refer to the change itself ("as before this change", "no longer", "now"); state the behavior that holds
     - Every REMOVED requirement has a Reason and a Migration, and the Migration names the requirement that replaces it, if any
   tasks:
     - Reference concrete file paths from the key paths above
