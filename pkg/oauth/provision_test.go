@@ -23,6 +23,8 @@ const (
 	fakeUser       = "11111111-1111-1111-1111-111111111111"
 	fakeGroup      = "22222222-2222-2222-2222-222222222222"
 	fakeTokenValue = "dt0s16.FAKE.secret"
+	newUser        = "33333333-3333-3333-3333-333333333333"
+	newGroup       = "44444444-4444-4444-4444-444444444444"
 )
 
 // fakeIAM serves the tenant's reserved IAM API and records the calls.
@@ -32,6 +34,11 @@ type fakeIAM struct {
 	// "binding already exists".
 	forbid bool
 	bound  bool
+	// deleted means an admin deleted fakeUser: calls naming it or its group
+	// get 404, and new service users get newUser.
+	deleted bool
+	// missing answers every binding with 404.
+	missing bool
 
 	users, bindings, tokens []map[string]any
 	bindPaths               []string
@@ -61,10 +68,18 @@ func (f *fakeIAM) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodPost && path == "/service-users":
 		f.users = append(f.users, body)
-		_, _ = w.Write([]byte(`{"uuid":"` + fakeUser + `","groupUuid":"` + fakeGroup + `"}`))
+		user, group := fakeUser, fakeGroup
+		if f.deleted {
+			user, group = newUser, newGroup
+		}
+		_, _ = w.Write([]byte(`{"uuid":"` + user + `","groupUuid":"` + group + `"}`))
 	case r.Method == http.MethodPost && strings.HasPrefix(path, "/bindings/"):
 		f.bindings = append(f.bindings, body)
 		f.bindPaths = append(f.bindPaths, path)
+		if f.missing || f.deleted && slices.Contains(anyStrings(body["groups"]), fakeGroup) {
+			notFound(w, fakeGroup)
+			return
+		}
 		if f.bound {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":{"code":400,"message":"such binding already exists"}}`))
@@ -73,10 +88,32 @@ func (f *fakeIAM) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPost && path == "/platform-token":
 		f.tokens = append(f.tokens, body)
+		if f.deleted && body["userUuid"] == fakeUser {
+			notFound(w, fakeUser)
+			return
+		}
 		_, _ = w.Write([]byte(`{"tokenId":"dt0s16.FAKE","token":"` + fakeTokenValue + `"}`))
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+// notFound answers like the IAM API does for a deleted service user.
+func notFound(w http.ResponseWriter, uid string) {
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(`{"error":{"code":404,"message":"Could not find user with uid ` + uid + `"}}`))
+}
+
+// anyStrings returns the strings in a decoded JSON array.
+func anyStrings(v any) []string {
+	var out []string
+	items, _ := v.([]any)
+	for _, item := range items {
+		if s, ok := item.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // provisionClient logs in to testEnv and returns a client whose IAM calls go
@@ -300,33 +337,6 @@ func TestPlatformToken_NamesServiceUserAfterEmail(t *testing.T) {
 	}
 }
 
-func TestLogin_Again_KeepsServiceUserAndToken(t *testing.T) {
-	// Arrange
-	dir := isolate(t)
-	auth := &fakeAuth{}
-	iam := &fakeIAM{}
-	client := provisionClient(t, auth, iam)
-	if _, err := client.PlatformToken(context.Background(), testEnv); err != nil {
-		t.Fatalf("PlatformToken: %v", err)
-	}
-	auth.refreshErr = errors.New("invalid_grant")
-
-	// Act
-	_, err := client.Login(context.Background(), testEnv)
-
-	// Assert
-	if err != nil {
-		t.Fatalf("Login: %v", err)
-	}
-	if auth.calls != 2 {
-		t.Fatalf("browser logins = %d, want 2", auth.calls)
-	}
-	s := readIndex(t, dir)[0]
-	if s["service_user"] != fakeUser || s["token_version"] != float64(TokenScopesVersion) {
-		t.Errorf("new login dropped the service user or token: %v, %v", s["service_user"], s["token_version"])
-	}
-}
-
 func TestPlatformToken_FileStorage_StoresTokenInFile(t *testing.T) {
 	// Arrange
 	dir := isolate(t)
@@ -381,5 +391,59 @@ func TestPlatformToken_AfterLogoutAndLogin_ReusesServiceUser(t *testing.T) {
 	}
 	if strings.Contains(string(data), "logged_out_service_users") {
 		t.Error("the kept service user was not cleared after the new login")
+	}
+}
+
+func TestPlatformToken_ServiceUserDeleted_CreatesNewServiceUser(t *testing.T) {
+	// Arrange
+	dir := isolate(t)
+	iam := &fakeIAM{}
+	client := provisionClient(t, &fakeAuth{}, iam)
+	if _, err := client.PlatformToken(context.Background(), testEnv); err != nil {
+		t.Fatalf("first PlatformToken: %v", err)
+	}
+	if _, err := client.Logout(testEnv); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+	iam.deleted = true
+	login(t, client, testEnv)
+
+	// Act
+	got, err := client.PlatformToken(context.Background(), testEnv)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("PlatformToken: %v", err)
+	}
+	if !got.Created || got.ServiceUser != newUser {
+		t.Errorf("got created %v for %q, want a new token for %s", got.Created, got.ServiceUser, newUser)
+	}
+	if len(iam.users) != 2 {
+		t.Errorf("service users created = %d, want 2", len(iam.users))
+	}
+	if last := iam.tokens[len(iam.tokens)-1]; last["userUuid"] != newUser {
+		t.Errorf("last token for %v, want %s", last["userUuid"], newUser)
+	}
+	s := readIndex(t, dir)[0]
+	if s["service_user"] != newUser || s["service_user_group"] != newGroup {
+		t.Errorf("stored service user %v, group %v; want %s, %s", s["service_user"], s["service_user_group"], newUser, newGroup)
+	}
+}
+
+func TestPlatformToken_NewServiceUserNotFound_ReturnsErrorWithoutRetry(t *testing.T) {
+	// Arrange
+	isolate(t)
+	iam := &fakeIAM{missing: true}
+	client := provisionClient(t, &fakeAuth{}, iam)
+
+	// Act
+	_, err := client.PlatformToken(context.Background(), testEnv)
+
+	// Assert
+	if !errors.Is(err, errServiceUserGone) {
+		t.Fatalf("err = %v, want errServiceUserGone", err)
+	}
+	if len(iam.users) != 1 {
+		t.Errorf("service users created = %d, want 1", len(iam.users))
 	}
 }

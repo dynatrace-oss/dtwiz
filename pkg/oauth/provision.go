@@ -104,23 +104,24 @@ func (c *Client) PlatformToken(ctx context.Context, environment string) (*Platfo
 	}
 	iam := &iamClient{ctx: ctx, api: api}
 
+	created := false
 	if r.ServiceUser == "" {
-		user, group, err := iam.createServiceUser(serviceUserName(access))
-		if err != nil {
+		if err := c.newServiceUser(ix, r, iam, access); err != nil {
 			return nil, err
 		}
-		r.ServiceUser, r.ServiceUserGroup = user, group
-		// Saved at once: the tenant API can't list service users, so a lost
-		// UUID would mean a second service user on the next run.
-		if err := ix.save(); err != nil {
+		created = true
+	}
+	policy := policyIDs[oauthConfig(r.Environment, nil).Environment]
+	token, err := iam.issueToken(policy, r)
+	if errors.Is(err, errServiceUserGone) && !created {
+		// An admin deleted the service user. Its token is gone with it, so
+		// dtwiz starts over with a new service user.
+		logger.Verbose("dtwiz's service user no longer exists, creating a new one", "uuid", r.ServiceUser)
+		if err := c.newServiceUser(ix, r, iam, access); err != nil {
 			return nil, err
 		}
+		token, err = iam.issueToken(policy, r)
 	}
-	stage := oauthConfig(r.Environment, nil).Environment
-	if err := iam.bind(policyIDs[stage], r.ServiceUserGroup); err != nil {
-		return nil, err
-	}
-	token, err := iam.createToken(r.ServiceUser)
 	if err != nil {
 		return nil, err
 	}
@@ -132,6 +133,18 @@ func (c *Client) PlatformToken(ctx context.Context, environment string) (*Platfo
 		return nil, err
 	}
 	return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, Created: true}, nil
+}
+
+// newServiceUser creates dtwiz's service user and saves it in r at once: the
+// tenant API can't list service users, so a lost UUID would mean a second
+// service user on the next run.
+func (c *Client) newServiceUser(ix *index, r *record, iam *iamClient, access string) error {
+	user, group, err := iam.createServiceUser(serviceUserName(access))
+	if err != nil {
+		return err
+	}
+	r.ServiceUser, r.ServiceUserGroup = user, group
+	return ix.save()
 }
 
 // apiBase returns the URL the IAM calls go to: the environment, unless a test
@@ -214,6 +227,18 @@ func (c *iamClient) createServiceUser(name string) (user, group string, err erro
 	return out.UUID, out.GroupUUID, nil
 }
 
+// errServiceUserGone means the IAM API no longer knows dtwiz's service user
+// or its group, because an admin deleted it.
+var errServiceUserGone = errors.New("dtwiz's service user no longer exists")
+
+// issueToken binds policy to r's service user and creates a token for it.
+func (c *iamClient) issueToken(policy string, r *record) (string, error) {
+	if err := c.bind(policy, r.ServiceUserGroup); err != nil {
+		return "", err
+	}
+	return c.createToken(r.ServiceUser)
+}
+
 // bind binds policy to the service user's group. A binding that already
 // exists counts as success, as in QuickStart.
 func (c *iamClient) bind(policy, group string) error {
@@ -221,6 +246,9 @@ func (c *iamClient) bind(policy, group string) error {
 	var apiErr *httpclient.APIError
 	if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest && strings.Contains(err.Error(), bindingExists) {
 		return nil
+	}
+	if errors.Is(err, httpclient.ErrNotFound) {
+		return fmt.Errorf("bind the DtWiz Ingestion User policy: %w (%v)", errServiceUserGone, err)
 	}
 	if err != nil {
 		return fmt.Errorf("bind the DtWiz Ingestion User policy: %w", err)
@@ -238,11 +266,15 @@ func (c *iamClient) createToken(serviceUser string) (string, error) {
 		"userUuid": serviceUser,
 		"tags":     []string{serviceUserTag},
 	}
-	if err := c.post("/platform-token", body, &out); err != nil {
-		return "", fmt.Errorf("create dtwiz's platform token: %w", err)
+	err := c.post("/platform-token", body, &out)
+	if errors.Is(err, httpclient.ErrNotFound) {
+		return "", fmt.Errorf("create the token: %w (%v)", errServiceUserGone, err)
+	}
+	if err != nil {
+		return "", fmt.Errorf("create the token: %w", err)
 	}
 	if out.Token == "" {
-		return "", errors.New("create dtwiz's platform token: the response has no token")
+		return "", errors.New("create the token: the response has no token")
 	}
 	return out.Token, nil
 }

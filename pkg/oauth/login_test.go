@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/dynatrace-oss/dtctl/sdk/session"
+	"github.com/zalando/go-keyring"
 )
 
 func TestLogin_NoConfig_StoresSessionInDtwizConfigAndKeyring(t *testing.T) {
@@ -335,5 +336,68 @@ func TestLogin_URLWithPath_StoresEnvironmentOrigin(t *testing.T) {
 				t.Errorf("stored environment = %v, want %q", got, testEnv)
 			}
 		})
+	}
+}
+
+func TestLogin_Again_KeepsServiceUserAndToken(t *testing.T) {
+	// Arrange
+	dir := isolate(t)
+	auth := &fakeAuth{}
+	iam := &fakeIAM{}
+	client := provisionClient(t, auth, iam)
+	if _, err := client.PlatformToken(context.Background(), testEnv); err != nil {
+		t.Fatalf("PlatformToken: %v", err)
+	}
+	auth.refreshErr = errors.New("invalid_grant")
+
+	// Act
+	_, err := client.Login(context.Background(), testEnv)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if auth.calls != 2 {
+		t.Fatalf("browser logins = %d, want 2", auth.calls)
+	}
+	s := readIndex(t, dir)[0]
+	if s["service_user"] != fakeUser || s["token_version"] != float64(TokenScopesVersion) {
+		t.Errorf("new login dropped the service user or token: %v, %v", s["service_user"], s["token_version"])
+	}
+}
+
+func TestLogin_StorageChanged_MovesSessionAndDropsOldToken(t *testing.T) {
+	// Arrange
+	dir := isolate(t)
+	auth := &fakeAuth{}
+	client := provisionClient(t, auth, &fakeIAM{})
+	if _, err := client.PlatformToken(context.Background(), testEnv); err != nil {
+		t.Fatalf("PlatformToken: %v", err)
+	}
+	auth.refreshErr = errors.New("invalid_grant")
+	t.Setenv(EnvTokenStorage, "file")
+
+	// Act
+	_, err := client.Login(context.Background(), testEnv)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if _, ok := storedRefreshToken(t, testHost); ok {
+		t.Error("refresh token still in the keyring")
+	}
+	if _, err := keyring.Get("dtwiz", testHost+".platform-token"); err == nil {
+		t.Error("platform token still in the keyring")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "tokens", testHost)); err != nil {
+		t.Errorf("refresh token file: %v", err)
+	}
+	s := readIndex(t, dir)[0]
+	if s["storage"] != "file" || s["service_user"] != fakeUser {
+		t.Errorf("storage %v, service user %v; want file and %s", s["storage"], s["service_user"], fakeUser)
+	}
+	if v, ok := s["token_version"]; ok && v != float64(0) {
+		t.Errorf("token_version = %v, want none so the next command creates a token in the file", v)
 	}
 }
