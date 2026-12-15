@@ -223,18 +223,6 @@ func TestInferRuntimeFromPath_DotNet(t *testing.T) {
 	}
 }
 
-func TestActiveManualLanguages_DotNetNotOffered(t *testing.T) {
-	// Act
-	langs := activeManualLanguages()
-
-	// Assert
-	for _, l := range langs {
-		if l.URLSlug == dotNetManualSlug {
-			t.Error(".NET is detected as a project and must not be offered as a manual language")
-		}
-	}
-}
-
 func TestDotNetProjectNote_Frameworks(t *testing.T) {
 	const web = `<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>%s</TargetFramework></PropertyGroup></Project>`
 	tests := []struct {

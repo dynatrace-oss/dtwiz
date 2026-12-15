@@ -281,12 +281,12 @@ func TestPrintProjectList_Formatting(t *testing.T) {
 		"github.com/example/go-svc",
 		"[s]",
 		"Skip —",
-		// manual language entries + separator + other option
-		"PHP",
-		"Ruby",
-		"[o]",
-		"Other language",
-		"Following languages don't support automatic project detection yet",
+		// unsupported-language entries with their guide links
+		"dtwiz cannot instrument these languages automatically.",
+		"Select one to install the OTel Collector",
+		"[p]  PHP",
+		"https://dt-url.net/otel-php",
+		"[o]  Other language",
 	}
 	for _, c := range checks {
 		if !strings.Contains(output, c) {
@@ -358,6 +358,255 @@ func TestPrintProjectList_NoAnnotationWhenNoProcesses(t *testing.T) {
 	}
 }
 
+func TestPrintProjectList_NoProjects(t *testing.T) {
+	// Act
+	out := helpers.CaptureStdout(t, func() { printProjectList(nil) })
+
+	// Assert
+	for _, want := range []string{"dtwiz cannot instrument these languages automatically.", "[p]  PHP", "[o]  Other language", "[s]"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("printProjectList(nil) output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "[1]") {
+		t.Errorf("printProjectList(nil) printed a numbered entry:\n%s", out)
+	}
+}
+
+// runInteractiveInstall runs InstallOtelCollector in an empty temporary home
+// with the given stdin, a stubbed collector step and no platform token, and
+// returns the printed output, the returned slug and the error.
+func runInteractiveInstall(t *testing.T, input string, dryRun bool) (string, string, error) {
+	t.Helper()
+	stubActivation(t)
+	setupAutoConfirmedTempInstall(t)
+	setTestStdin(t, input)
+	origExecute := executeCollectorPlanFn
+	executeCollectorPlanFn = func(_ *collectorPlan, _, _ string, _ bool) error { return nil }
+	t.Cleanup(func() { executeCollectorPlanFn = origExecute })
+
+	var slug string
+	var err error
+	out := helpers.CaptureStdout(t, func() {
+		// Send colored output to the same captured stdout, so the order of
+		// plain and colored lines is preserved.
+		previousOutput, previousNoColor := color.Output, color.NoColor
+		color.Output, color.NoColor = os.Stdout, true
+		defer func() { color.Output, color.NoColor = previousOutput, previousNoColor }()
+		slug, err = InstallOtelCollector("https://env.example.com", "tok", "", dryRun)
+	})
+	return out, slug, err
+}
+
+func TestInstallOtelCollector_LetterSelectionPrintsGuide(t *testing.T) {
+	// Act
+	out, slug, err := runInteractiveInstall(t, "p\n", false)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("InstallOtelCollector() error = %v", err)
+	}
+	if slug != "php" {
+		t.Errorf("returned slug = %q, want %q", slug, "php")
+	}
+	guide := strings.Index(out, "Follow the instrumentation guide: https://dt-url.net/otel-php")
+	preview := strings.Index(out, "1) OTel Collector")
+	if guide < 0 || preview < 0 || guide > preview {
+		t.Errorf("guide line (at %d) must appear before the collector preview (at %d):\n%s", guide, preview, out)
+	}
+	if strings.Contains(out, "auto-instrumentation") {
+		t.Errorf("preview has an auto-instrumentation section:\n%s", out)
+	}
+}
+
+func TestInstallOtelCollector_LetterSelectionDryRun(t *testing.T) {
+	// Act
+	out, slug, err := runInteractiveInstall(t, "o\n", true)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("InstallOtelCollector() error = %v", err)
+	}
+	if slug != "" {
+		t.Errorf("dry run returned slug %q, want empty", slug)
+	}
+	for _, want := range []string{"Follow the OpenTelemetry instrumentation guides: https://dt-url.net/otel-walkthroughs", "no changes made"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dry-run output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestInstallOtelCollector_SkipPrintsNoGuide(t *testing.T) {
+	// Act
+	out, slug, err := runInteractiveInstall(t, "s\n", false)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("InstallOtelCollector() error = %v", err)
+	}
+	if slug != "" {
+		t.Errorf("skip returned slug %q, want empty", slug)
+	}
+	if strings.Contains(out, "Follow the") {
+		t.Errorf("skip printed a guide line:\n%s", out)
+	}
+}
+
+// projectInstallRun configures runProjectInstall.
+type projectInstallRun struct {
+	files       []string // files created in the project directory
+	stdin       string   // answers typed by the user
+	autoConfirm bool
+	dryRun      bool
+}
+
+// runProjectInstall runs InstallOtelCollectorWithProject on a temporary project
+// directory with a stubbed collector step and no platform token, and returns
+// the project directory, the printed output, the returned slug and the error.
+func runProjectInstall(t *testing.T, run projectInstallRun) (string, string, string, error) {
+	t.Helper()
+	stubActivation(t)
+	tmpDir := setupAutoConfirmedTempInstall(t)
+	installer.AutoConfirm = run.autoConfirm
+	setTestStdin(t, run.stdin)
+	projectDir := filepath.Join(tmpDir, "app")
+	for _, name := range run.files {
+		path := filepath.Join(projectDir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	origExecute := executeCollectorPlanFn
+	executeCollectorPlanFn = func(_ *collectorPlan, _, _ string, _ bool) error { return nil }
+	t.Cleanup(func() { executeCollectorPlanFn = origExecute })
+
+	var slug string
+	var err error
+	out := helpers.CaptureStdout(t, func() {
+		previousOutput, previousNoColor := color.Output, color.NoColor
+		color.Output, color.NoColor = os.Stdout, true
+		defer func() { color.Output, color.NoColor = previousOutput, previousNoColor }()
+		slug, err = InstallOtelCollectorWithProject("https://env.example.com", "tok", "", projectDir, run.dryRun)
+	})
+	return projectDir, out, slug, err
+}
+
+func TestInstallOtelCollectorWithProject_UnsupportedMarker(t *testing.T) {
+	tests := []struct {
+		marker   string
+		name     string
+		wantSlug string
+	}{
+		{marker: "Cargo.toml", name: "Rust", wantSlug: "rust"},
+		{marker: "Gemfile", name: "Ruby", wantSlug: "ruby"},
+		{marker: "composer.json", name: "PHP", wantSlug: "php"},
+		{marker: "mix.exs", name: "Elixir", wantSlug: "elixir"},
+		{marker: "rebar.config", name: "Erlang", wantSlug: "erlang"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.marker, func(t *testing.T) {
+			// Act
+			projectDir, out, slug, err := runProjectInstall(t, projectInstallRun{files: []string{tt.marker}, autoConfirm: true})
+
+			// Assert
+			if err != nil {
+				t.Fatalf("InstallOtelCollectorWithProject() error = %v", err)
+			}
+			if slug != tt.wantSlug {
+				t.Errorf("returned slug = %q, want %q", slug, tt.wantSlug)
+			}
+			for _, want := range []string{
+				fmt.Sprintf("%s project detected in %s (%s).", tt.name, projectDir, tt.marker),
+				"Follow the instrumentation guide: https://dt-url.net/otel-" + tt.wantSlug,
+				"1) OTel Collector",
+			} {
+				if !strings.Contains(out, want) {
+					t.Errorf("output missing %q:\n%s", want, out)
+				}
+			}
+			if strings.Contains(out, "auto-instrumentation") {
+				t.Errorf("preview has an auto-instrumentation section:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestInstallOtelCollectorWithProject_UnsupportedMarkerDryRun(t *testing.T) {
+	// Act
+	_, out, slug, err := runProjectInstall(t, projectInstallRun{files: []string{"composer.json"}, dryRun: true})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("InstallOtelCollectorWithProject() error = %v", err)
+	}
+	if slug != "" {
+		t.Errorf("dry run returned slug %q, want empty", slug)
+	}
+	for _, want := range []string{"https://dt-url.net/otel-php", "no changes made"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dry-run output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestInstallOtelCollectorWithProject_UnsupportedMarkerDeclined(t *testing.T) {
+	// Act
+	_, out, _, err := runProjectInstall(t, projectInstallRun{files: []string{"mix.exs"}, stdin: "n\n"})
+
+	// Assert
+	if !errors.Is(err, installer.ErrInstallCancelled) {
+		t.Fatalf("error = %v, want installer.ErrInstallCancelled", err)
+	}
+	guide := strings.Index(out, "https://dt-url.net/otel-elixir")
+	prompt := strings.Index(out, "Proceed with installation?")
+	if guide < 0 || prompt < 0 || guide > prompt {
+		t.Errorf("guide link (at %d) must appear before the confirmation prompt (at %d):\n%s", guide, prompt, out)
+	}
+}
+
+func TestInstallOtelCollectorWithProject_SupportedMarkerWins(t *testing.T) {
+	// Arrange
+	var plannedRuntime string
+	origCreatePlan := createRuntimePlanFn
+	createRuntimePlanFn = func(proj detectedProject, _ int, _, _, _ string) InstrumentationPlan {
+		plannedRuntime = proj.Runtime
+		return nil
+	}
+	t.Cleanup(func() { createRuntimePlanFn = origCreatePlan })
+
+	// Act
+	_, out, slug, err := runProjectInstall(t, projectInstallRun{files: []string{"Gemfile", "package.json"}, autoConfirm: true})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("InstallOtelCollectorWithProject() error = %v", err)
+	}
+	if plannedRuntime != "Node.js" {
+		t.Errorf("planned runtime = %q, want %q", plannedRuntime, "Node.js")
+	}
+	if slug != "" || strings.Contains(out, "Follow the instrumentation guide") {
+		t.Errorf("a supported runtime printed a guide (slug %q):\n%s", slug, out)
+	}
+}
+
+func TestInstallOtelCollectorWithProject_NoMarker(t *testing.T) {
+	// Act
+	projectDir, out, _, err := runProjectInstall(t, projectInstallRun{files: []string{"CMakeLists.txt", "main.cpp"}, autoConfirm: true})
+
+	// Assert
+	if err == nil || err.Error() != "no project found in "+projectDir {
+		t.Fatalf("error = %v, want %q", err, "no project found in "+projectDir)
+	}
+	if out != "" {
+		t.Errorf("expected no output before the error, got:\n%s", out)
+	}
+}
+
 func TestSelectProject(t *testing.T) {
 	projects := []detectedProject{
 		{ScannedProject: ScannedProject{Path: "/tmp/api"}, Runtime: "Python"},
@@ -376,7 +625,7 @@ func TestSelectProject(t *testing.T) {
 		{name: "invalid input skips", input: "xyz\n", wantOK: false, wantIdx: -1},
 		{name: "out of range skips", input: "9\n", wantOK: false, wantIdx: -1},
 		{name: "valid project selection", input: "2\n", wantOK: true, wantIdx: 1},
-		{name: "go is not a manual language", input: "g\n", wantOK: false, wantIdx: -1},
+		{name: "number selects the first project", input: "1\n", wantOK: true, wantIdx: 0},
 		{name: "language key selects php", input: "p\n", wantOK: true, wantIdx: -1, wantLang: "php"},
 		{name: "language key selects rust", input: "u\n", wantOK: true, wantIdx: -1, wantLang: "rust"},
 		{name: "language key selects other", input: "o\n", wantOK: true, wantIdx: -1, wantLang: "other"},
@@ -1600,14 +1849,6 @@ func TestRenderOtelTemplate_DebugExporter_Excluded(t *testing.T) {
 	}
 	if strings.Contains(out, "- debug") {
 		t.Errorf("unexpected '- debug' in pipeline exporters (Debug=false):\n%s", out)
-	}
-}
-
-func TestActiveManualLanguages_ExcludesGo(t *testing.T) {
-	for _, l := range activeManualLanguages() {
-		if l.URLSlug == "go" {
-			t.Fatal("Go is auto-instrumented and must not be in the manual language list")
-		}
 	}
 }
 

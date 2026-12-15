@@ -1,10 +1,10 @@
-# Spec Delta
+# otel-manual-instrumentation-guidance Specification
 
 ## Purpose
 
 Tells the user which languages dtwiz cannot instrument with OpenTelemetry automatically and points them to the Dynatrace instrumentation guide for each, so they can instrument the application by hand while dtwiz installs the OTel Collector.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Unsupported languages are a fixed set with stable guide links
 
@@ -21,7 +21,6 @@ dtwiz SHALL treat exactly C++, Elixir, Erlang, PHP, Ruby and Rust as languages i
 - **GIVEN** any dtwiz build that contains this change
 - **WHEN** the unsupported-language entries are listed
 - **THEN** no entry names Python, Java, Node.js, Go or .NET
-- **AND** the keys `g` and `n` select nothing
 
 ### Requirement: Project prompt lists unsupported languages with their links
 

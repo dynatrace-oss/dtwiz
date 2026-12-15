@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `dtwiz install otel-node` now watches for the first ingested data after a successful install, as `otel-python` and `otel-java` do.
 
+### Changed
+
+- The project prompt of `dtwiz install otel` and `dtwiz setup` lists C++, Elixir, Erlang, PHP, Ruby and Rust with the link to each instrumentation guide, and states that dtwiz cannot instrument these languages automatically. Selecting one prints the guide link right away, so it is shown in dry runs and cancelled installs too.
+- **Breaking:** `dtwiz install otel --project <path>` on a PHP, Ruby, Rust, Elixir or Erlang project prints the language's instrumentation guide and installs the OTel Collector without instrumentation, exiting with code 0. It used to fail with `could not detect runtime from project path` and exit code 1. A directory with no known project now fails with `no project found in <path>`.
+
 ## [1.18.1] - 2026-12-10
 
 ### Changed
