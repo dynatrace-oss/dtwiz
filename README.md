@@ -203,7 +203,7 @@ dtwiz install otel --project ./my-service
 dtwiz install otel-python --project ./my-python-app
 ```
 
-dtwiz cannot instrument PHP, Ruby, Rust, Elixir or Erlang applications automatically. When `install otel --project` points at such a project (found by `composer.json`, `Gemfile`, `Cargo.toml`, `mix.exs` or `rebar.config`), dtwiz prints the link to the language's instrumentation guide and installs the OTel Collector without instrumentation. A directory with no known project fails with `no project found in <path>`.
+dtwiz cannot instrument PHP, Ruby, Rust, Elixir or Erlang applications automatically. When `install otel --project` points at such a project (found by `composer.json`, `Gemfile`, `Cargo.toml`, `mix.exs` or `rebar.config`), dtwiz prints the link to the language's instrumentation guide and installs the OTel Collector without instrumentation. A directory with no known project fails with `no project found in <path>`. This includes C++ projects: they have no reliable marker file, so `--project` cannot detect them. For C++, run `install otel` without `--project` and select `[c] C++` in the prompt to get its guide.
 
 ### `--host-property <KEY[=VALUE]>`
 
