@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `oauth-login` feature flag (`--oauth-login` or `DTWIZ_OAUTH_LOGIN=true`, off by default) gating `dtwiz auth login`, `auth logout` and `auth status`: a browser login with dtwiz's own OAuth client. The session is kept in dtwiz's config, with the refresh token in the OS keyring, or in a file only the user can read with `DTWIZ_TOKEN_STORAGE=file`. dtctl's config is read only to suggest the environment.
 - With the `oauth-login` flag, `dtwiz auth login` also creates dtwiz's platform token, as the QuickStart app does: a service user with the DtWiz Ingestion User policy and a token with the README's scope list, stored next to the session. Commands don't use it yet.
+- `dtwiz install otel-go` and `dtwiz install otel-dotnet` instrument a Go or .NET project against the existing OTel Collector, without installing or restarting it. Like the other `otel-<language>` commands they accept `--project`, `--service-name`, `--dry-run` and `--yes`.
+
+### Fixed
+
+- `dtwiz install otel-node` now watches for the first ingested data after a successful install, as `otel-python` and `otel-java` do.
 
 ## [1.18.1] - 2026-12-10
 

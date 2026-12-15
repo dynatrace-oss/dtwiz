@@ -59,6 +59,8 @@ var subShortMap = map[string]string{
 	"otel-python":    "otlp",
 	"otel-node":      "otln",
 	"otel-java":      "otlj",
+	"otel-go":        "otlg",
+	"otel-dotnet":    "otld",
 	"kubernetes":     "k8s",
 	"oneagent":       "oa",
 	"gcp":            "gcp",

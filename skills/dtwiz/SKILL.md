@@ -84,6 +84,8 @@ All `install`, `update`, and `uninstall` commands support `--dry-run` (preview o
 | **OTel Java** | `dtwiz install otel-java` | OpenTelemetry Java auto-instrumentation |
 | **OTel Python** | `dtwiz install otel-python` | OpenTelemetry Python auto-instrumentation |
 | **OTel Node.js** | `dtwiz install otel-node` | OpenTelemetry Node.js auto-instrumentation |
+| **OTel Go** | `dtwiz install otel-go` | OpenTelemetry Go auto-instrumentation against the existing collector |
+| **OTel .NET** | `dtwiz install otel-dotnet` | OpenTelemetry .NET auto-instrumentation against the existing collector |
 | **AWS** | `dtwiz install aws` | CloudFormation integration for the current AWS account and region |
 | **AWS Lambda** | `dtwiz install aws-lambda` | Dynatrace Lambda Layer on all functions |
 | **Azure** | `dtwiz install azure` | Azure Monitor integration |

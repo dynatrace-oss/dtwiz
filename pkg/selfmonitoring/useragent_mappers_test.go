@@ -129,6 +129,12 @@ func TestShortSub(t *testing.T) {
 		{"login", "lgi"},
 		{"logout", "lgo"},
 		{"status", "sta"},
+		{"otel-go", "otlg"},
+		{"otel-dotnet", "otld"},
+		{"otel-python", "otlp"},
+		{"otel-node", "otln"},
+		{"otel-java", "otlj"},
+		{"otel-collector", "otlc"},
 		{"unknown-sub", "unknown-sub"}, // pass-through for unmapped names
 	}
 	for _, tt := range tests {

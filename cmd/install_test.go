@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 )
 
 func TestInstallOtelNodeCmd_Registered(t *testing.T) {
@@ -129,6 +131,8 @@ func TestInstallCmd_CancelledSubcommands(t *testing.T) {
 		"otel-python",
 		"otel-node",
 		"otel-java",
+		"otel-go",
+		"otel-dotnet",
 		"aws",
 		"aws-lambda",
 		"demo",
@@ -210,5 +214,85 @@ func TestInstallOneAgentCmd_HostProperty_HelpVisibility(t *testing.T) {
 	featureflags.SetCLIOverrideForTest(t, featureflags.OneAgentHostProperties, true)
 	if out := help(); !strings.Contains(out, "Assign a host property") {
 		t.Errorf("expected --host-property listed when the feature flag is on, got:\n%s", out)
+	}
+}
+
+// stubWatchIngest replaces the post-install watch and returns a pointer to its call count.
+func stubWatchIngest(t *testing.T) *int {
+	t.Helper()
+	calls := 0
+	original := watchIngestFn
+	watchIngestFn = func(string, string, string, func(installer.WatchSessionResult), func(installer.WatchSessionResult)) installer.WatchSessionResult {
+		calls++
+		return installer.WatchSessionResult{}
+	}
+	t.Cleanup(func() { watchIngestFn = original })
+	return &calls
+}
+
+func TestFinishStandaloneOtelInstall(t *testing.T) {
+	tests := []struct {
+		name        string
+		dryRun      bool
+		installErr  error
+		wantErr     bool
+		wantWatches int
+	}{
+		{name: "success starts the watch once", wantWatches: 1},
+		{name: "dry run does not start the watch", dryRun: true},
+		{name: "failure returns the error without a watch", installErr: errors.New("boom"), wantErr: true},
+		{name: "cancelled install is a clean exit without a watch", installErr: installer.ErrInstallCancelled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			captureInstallEvents(t)
+			watches := stubWatchIngest(t)
+			original := installDryRun
+			installDryRun = tt.dryRun
+			t.Cleanup(func() { installDryRun = original })
+
+			// Act
+			err := finishStandaloneOtelInstall(installOtelNodeCmd, "https://env.example", "dt0s16.TEST", tt.installErr)
+
+			// Assert
+			if (err != nil) != tt.wantErr {
+				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if *watches != tt.wantWatches {
+				t.Errorf("watch calls = %d, want %d", *watches, tt.wantWatches)
+			}
+		})
+	}
+}
+
+func TestInstallOtelGoAndDotnetCmds_Flags(t *testing.T) {
+	for _, c := range []*cobra.Command{installOtelGoCmd, installOtelDotnetCmd} {
+		t.Run(c.Use, func(t *testing.T) {
+			// Act
+			project := c.Flags().Lookup("project")
+			serviceName := c.Flags().Lookup("service-name")
+
+			// Assert
+			if project == nil {
+				t.Error("expected --project flag")
+			}
+			if serviceName == nil {
+				t.Error("expected --service-name flag")
+			}
+			if c.Args == nil {
+				t.Error("expected Args validation (cobra.NoArgs)")
+			}
+		})
+	}
+}
+
+func TestInstallOtelCmd_HasNoServiceNameFlag(t *testing.T) {
+	// Act
+	flag := installOtelCmd.Flags().Lookup("service-name")
+
+	// Assert
+	if flag != nil {
+		t.Error("install otel must not offer --service-name")
 	}
 }
