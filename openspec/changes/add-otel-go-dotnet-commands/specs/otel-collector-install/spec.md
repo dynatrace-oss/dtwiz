@@ -44,6 +44,8 @@
 - **AND** the warning tells the user to run `dtwiz install otel-collector`
 - **AND** the command exits with a non-error exit code
 
+---
+
 ### Requirement: Standalone Go and .NET commands select a project of their own runtime
 
 Without `--project`, `dtwiz install otel-go` and `dtwiz install otel-dotnet` SHALL scan for projects of their own runtime only and let the user pick one. With `--project`, they SHALL use the given path and SHALL reject a path that is not a project of their runtime.
@@ -75,6 +77,8 @@ Without `--project`, `dtwiz install otel-go` and `dtwiz install otel-dotnet` SHA
 - **WHEN** the user skips the selection
 - **THEN** the command exits cleanly with exit code 0
 - **AND** nothing is installed or launched
+
+---
 
 ### Requirement: Standalone Go and .NET commands share the plan, confirmation and dry-run flow
 
@@ -110,6 +114,8 @@ Without `--project`, `dtwiz install otel-go` and `dtwiz install otel-dotnet` SHA
 
 - **WHEN** the user runs `dtwiz install otel` and selects a Go or .NET project
 - **THEN** the collector is installed or replaced and the project is instrumented, exactly as before this change
+
+---
 
 ### Requirement: Service name flag is accepted and launched services keep their derived names
 
@@ -152,18 +158,3 @@ Without `--project`, `dtwiz install otel-go` and `dtwiz install otel-dotnet` SHA
 
 - **WHEN** the user runs `dtwiz install otel --service-name checkout`
 - **THEN** the command fails with an unknown-flag error
-
-### Requirement: Standalone Node.js command reports ingest after a real run
-
-`dtwiz install otel-node` SHALL behave like `dtwiz install otel-python` and `dtwiz install otel-java` once instrumentation succeeds: it SHALL start the ingest watch, as defined in the `ingest-watch` capability.
-
-#### Scenario: Node.js watch after success
-
-- **GIVEN** `dtwiz install otel-node` instrumented a project successfully and `--dry-run` was not passed
-- **WHEN** the command returns from the installer
-- **THEN** the ingest watch starts
-
-#### Scenario: Node.js dry run unchanged
-
-- **WHEN** the user runs `dtwiz install otel-node --dry-run`
-- **THEN** no ingest watch starts

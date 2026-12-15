@@ -379,7 +379,7 @@ var installOtelGoCmd = &cobra.Command{
 			return err
 		}
 		installer.ResetInstallTelemetry()
-		installErr := otel.InstallOtelGo(envURL, classicTok, platformTok, otelProject, otelGoServiceName, installDryRun)
+		installErr := otel.InstallOtelGo(envURL, classicTok, platformTok, otelGoServiceName, otelProject, installDryRun)
 		return finishStandaloneOtelInstall(cmd, envURL, platformTok, installErr)
 	},
 }
@@ -401,7 +401,7 @@ var installOtelDotnetCmd = &cobra.Command{
 			return err
 		}
 		installer.ResetInstallTelemetry()
-		installErr := otel.InstallOtelDotnet(envURL, classicTok, platformTok, otelProject, otelDotnetServiceName, installDryRun)
+		installErr := otel.InstallOtelDotnet(envURL, classicTok, platformTok, otelDotnetServiceName, otelProject, installDryRun)
 		return finishStandaloneOtelInstall(cmd, envURL, platformTok, installErr)
 	},
 }

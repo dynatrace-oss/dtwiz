@@ -22,7 +22,7 @@
 
 - **GIVEN** `dtwiz install otel-node` instrumented a project successfully
 - **WHEN** the installer returns
-- **THEN** the ingest watch starts, as it does after `otel-python` and `otel-java`
+- **THEN** the ingest watch starts and polls Dynatrace for data since the command started
 
 #### Scenario: No watch after a dry run
 

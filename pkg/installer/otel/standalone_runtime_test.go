@@ -97,7 +97,7 @@ func TestInstallStandaloneRuntime_DryRunPrintsPlanAndNeverExecutes(t *testing.T)
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", project, "", true)
+	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, true)
 
 	// Assert
 	if err != nil {
@@ -121,7 +121,7 @@ func TestInstallStandaloneRuntime_DeclinedConfirmationReturnsCancelled(t *testin
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", project, "", false)
+	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
 
 	// Assert
 	if !errors.Is(err, installer.ErrInstallCancelled) {
@@ -140,7 +140,7 @@ func TestInstallStandaloneRuntime_AutoConfirmSkipsPromptAndExecutes(t *testing.T
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", project, "", false)
+	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
 
 	// Assert
 	if err != nil {
@@ -159,7 +159,7 @@ func TestInstallStandaloneRuntime_ExecuteErrorIsReturned(t *testing.T) {
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", project, "", false)
+	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
 
 	// Assert
 	if !errors.Is(err, wantErr) {
@@ -174,7 +174,7 @@ func TestInstallStandaloneRuntime_NilPlanReturnsError(t *testing.T) {
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", project, "", false)
+	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "no Go service found to instrument") {
@@ -190,7 +190,7 @@ func TestInstallStandaloneRuntime_UsesPortFromExistingCollectorConfig(t *testing
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", project, "", true)
+	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, true)
 
 	// Assert
 	if err != nil {
@@ -208,7 +208,7 @@ func TestInstallStandaloneRuntime_NoCollectorConfigFallsBackTo4318(t *testing.T)
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", project, "", true)
+	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, true)
 
 	// Assert
 	if err != nil {
@@ -328,8 +328,8 @@ func TestStandaloneWrappers_UseTheirOwnRuntime(t *testing.T) {
 		run         func() error
 		wantRuntime string
 	}{
-		{"InstallOtelGo", func() error { return InstallOtelGo("https://env", "tok", "ptok", goDir, "", true) }, "Go"},
-		{"InstallOtelDotnet", func() error { return InstallOtelDotnet("https://env", "tok", "ptok", dotnetDir, "", true) }, dotNetRuntimeName},
+		{"InstallOtelGo", func() error { return InstallOtelGo("https://env", "tok", "ptok", "", goDir, true) }, "Go"},
+		{"InstallOtelDotnet", func() error { return InstallOtelDotnet("https://env", "tok", "ptok", "", dotnetDir, true) }, dotNetRuntimeName},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -350,20 +350,32 @@ func TestStandaloneWrappers_UseTheirOwnRuntime(t *testing.T) {
 	}
 }
 
-func TestInstallOtelGo_RejectsDotnetProject(t *testing.T) {
+func TestStandaloneWrappers_RejectOtherRuntimeProject(t *testing.T) {
 	// Arrange
 	setupAutoConfirmedTempInstall(t)
+	goDir := goProjectDir(t)
 	dotnetDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dotnetDir, "App.csproj"), []byte("<Project/>"), 0o600); err != nil {
 		t.Fatalf("write csproj: %v", err)
 	}
+	tests := []struct {
+		name    string
+		run     func() error
+		wantErr string
+	}{
+		{"Go rejects .NET project", func() error { return InstallOtelGo("https://env", "tok", "ptok", "", dotnetDir, true) }, "could not detect Go project at path"},
+		{".NET rejects Go project", func() error { return InstallOtelDotnet("https://env", "tok", "ptok", "", goDir, true) }, "could not detect " + dotNetRuntimeName + " project at path"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			err := tt.run()
 
-	// Act
-	err := InstallOtelGo("https://env", "tok", "ptok", dotnetDir, "", true)
-
-	// Assert
-	if err == nil || !strings.Contains(err.Error(), "could not detect Go project at path") {
-		t.Fatalf("error = %v, want a Go detection error", err)
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
+			}
+		})
 	}
 }
 

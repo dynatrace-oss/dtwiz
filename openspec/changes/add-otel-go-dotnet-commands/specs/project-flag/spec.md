@@ -8,23 +8,27 @@
 
 #### Scenario: --project provided to install otel-go
 
-- **WHEN** `--project ./orders-api` is passed to `install otel-go` and `./orders-api` is a Go project
+- **GIVEN** `./orders-api` is a Go project
+- **WHEN** `--project ./orders-api` is passed to `install otel-go`
 - **THEN** no project scan or selection prompt is shown
 - **AND** the instrumentation plan is built from `./orders-api`
 
 #### Scenario: --project provided to install otel-dotnet
 
-- **WHEN** `--project ./billing-web` is passed to `install otel-dotnet` and `./billing-web` is a .NET project
+- **GIVEN** `./billing-web` is a .NET project
+- **WHEN** `--project ./billing-web` is passed to `install otel-dotnet`
 - **THEN** no project scan or selection prompt is shown
 - **AND** the instrumentation plan is built from `./billing-web`
 
 #### Scenario: --project path does not exist
 
-- **WHEN** `--project ./missing` is passed to `install otel-go` or `install otel-dotnet` and `./missing` does not exist
+- **GIVEN** `./missing` does not exist
+- **WHEN** `--project ./missing` is passed to `install otel-go` or `install otel-dotnet`
 - **THEN** the command fails with `project path not found: ./missing`
 
 #### Scenario: --project and --yes together
 
+- **GIVEN** `<path>` is a valid Go or .NET project respectively
 - **WHEN** both `--project <path>` and `--yes` are passed to `install otel-go` or `install otel-dotnet`
 - **THEN** the project is pre-selected and no confirmation prompt is shown
 - **AND** installation proceeds fully non-interactively

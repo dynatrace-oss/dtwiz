@@ -92,7 +92,7 @@ and the collector helpers instead of running real builds or launches.
 - [x] 5.1 Run `make test`, `make lint`, `make markdownlint` and `GOOS=windows go vet ./...`; verify all
   pass, or record the exact failure and why it is not part of this change.
 - [x] 5.2 Run `openspec validate add-otel-go-dotnet-commands --strict`; verify it reports no errors.
-- [ ] 5.3 Manual run on a machine with a collector installed, recording any gaps: `dtwiz install otel-go
+- [x] 5.3 Manual run on a machine with a collector installed, recording any gaps: `dtwiz install otel-go
   --project <go-project> --dry-run`, then without `--dry-run`; `dtwiz install otel-dotnet --project
   <dotnet-project> --dry-run`, then without `--dry-run`; `dtwiz install otel-go --project
   <go-project> --service-name checkout` and check the command succeeds and the service keeps its derived

@@ -41,20 +41,20 @@ var dotnetStandaloneRuntime = standaloneRuntime{
 var promptProjectSelectionFn = promptProjectSelection
 
 // InstallOtelGo instruments a Go project against the existing OTel Collector.
-func InstallOtelGo(envURL, token, platformToken, projectPath, serviceName string, dryRun bool) error {
-	return installStandaloneRuntime(goStandaloneRuntime, envURL, token, platformToken, projectPath, serviceName, dryRun)
+func InstallOtelGo(envURL, token, platformToken, serviceName, projectPath string, dryRun bool) error {
+	return installStandaloneRuntime(goStandaloneRuntime, envURL, token, platformToken, serviceName, projectPath, dryRun)
 }
 
 // InstallOtelDotnet instruments a .NET project against the existing OTel Collector.
-func InstallOtelDotnet(envURL, token, platformToken, projectPath, serviceName string, dryRun bool) error {
-	return installStandaloneRuntime(dotnetStandaloneRuntime, envURL, token, platformToken, projectPath, serviceName, dryRun)
+func InstallOtelDotnet(envURL, token, platformToken, serviceName, projectPath string, dryRun bool) error {
+	return installStandaloneRuntime(dotnetStandaloneRuntime, envURL, token, platformToken, serviceName, projectPath, dryRun)
 }
 
 // installStandaloneRuntime instruments one project of a single runtime against
 // the existing collector. It never installs, replaces or stops a collector: the
 // endpoint comes from the existing collector config (default port 4318) and a
 // warning is printed afterwards when nothing listens there.
-func installStandaloneRuntime(rt standaloneRuntime, envURL, token, platformToken, projectPath, serviceName string, dryRun bool) error {
+func installStandaloneRuntime(rt standaloneRuntime, envURL, token, platformToken, serviceName, projectPath string, dryRun bool) error {
 	proj, err := resolveStandaloneProject(rt, projectPath)
 	if err != nil {
 		return err

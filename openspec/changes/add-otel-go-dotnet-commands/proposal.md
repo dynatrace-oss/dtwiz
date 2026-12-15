@@ -36,10 +36,10 @@ None.
 ### Modified Capabilities
 
 - `otel-collector-install`: standalone per-language flows now include Go and .NET, including the `--service-name`
-  flag with its known limitation, and the standalone Node.js flow starts the ingest watch.
+  flag with its known limitation.
 - `project-flag`: `--project` is also accepted by `install otel-go` and `install otel-dotnet`.
 - `ingest-watch`: the standalone per-language installs, including `otel-go`, `otel-dotnet` and `otel-node`,
-  start the watch after a real run.
+  start the watch after a real run, which also fixes the missing watch after `install otel-node`.
 - `self-monitoring`: subcommand abbreviations include `otel-go` and `otel-dotnet`.
 
 ## Impact

@@ -52,10 +52,10 @@ New file `pkg/installer/otel/standalone_runtime.go`:
 ```go
 // installStandaloneRuntime instruments one project of a single runtime against
 // the existing collector. It never installs, replaces or stops a collector.
-func installStandaloneRuntime(rt standaloneRuntime, envURL, token, platformToken, projectPath, serviceName string, dryRun bool) error
+func installStandaloneRuntime(rt standaloneRuntime, envURL, token, platformToken, serviceName, projectPath string, dryRun bool) error
 
-func InstallOtelGo(envURL, token, platformToken, projectPath, serviceName string, dryRun bool) error
-func InstallOtelDotnet(envURL, token, platformToken, projectPath, serviceName string, dryRun bool) error
+func InstallOtelGo(envURL, token, platformToken, serviceName, projectPath string, dryRun bool) error
+func InstallOtelDotnet(envURL, token, platformToken, serviceName, projectPath string, dryRun bool) error
 ```
 
 `standaloneRuntime` carries the runtime name (`"Go"`, `dotNetRuntimeName`), its detect function and its
