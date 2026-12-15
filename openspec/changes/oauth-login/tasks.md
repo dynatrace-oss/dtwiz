@@ -3,7 +3,7 @@
 ## 1. Prerequisites
 
 - [x] 1.1 Register dtwiz's OAuth clients `dt0s12.dtwiz-prod`, `-dev` and `-sprint` (authorization code with PKCE, redirect `http://localhost:3232/auth/login`) with `openid`, `offline_access`, `iam:service-users:create`, `iam:service-users:use`, `iam:bindings:write` and `platform-token:tokens:write`, and get it approved. dtctl's maintainers recommended a dtwiz client over adding these scopes to dtctl's clients (2026-12-04). Approved and live on all three stages on 2026-12-07.
-- [ ] 1.2 On a sprint tenant, with a dtwiz-client token that has the provisioning scopes, create a service user, bind the DtWiz Ingestion User policy and create a platform token through the tenant endpoints QuickStart uses (`/platform-reserved/iam/v2/...`). Record the result in `design.md` before task 6. (The account API was ruled out on 2026-11-27.)
+- [x] 1.2 On a sprint tenant, with a dtwiz-client token that has the provisioning scopes, create a service user, bind the DtWiz Ingestion User policy and create a platform token through the tenant endpoints QuickStart uses (`/platform-reserved/iam/v2/...`). Record the result in `design.md` before task 6. (The account API was ruled out on 2026-11-27.) Done on a dev tenant on 2026-12-07; the result is in `design.md`.
 
 ## 2. Feature flag
 
