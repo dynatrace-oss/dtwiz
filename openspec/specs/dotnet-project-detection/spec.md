@@ -2,39 +2,24 @@
 
 ## Purpose
 
-Define how dtwiz discovers .NET projects, splits a selected project into the runnable services that can be instrumented, and associates running .NET processes with projects. This is step 1 of .NET OpenTelemetry instrumentation and applies only while the `DTWIZ_DOTNET_OTEL` feature flag is enabled.
+Define how dtwiz discovers .NET projects, splits a selected project into the runnable services that can be instrumented, and associates running .NET processes with projects. This is step 1 of .NET OpenTelemetry instrumentation.
 
 ## Requirements
 
-### Requirement: Detection is gated by the .NET feature flag
+### Requirement: Detection needs no feature flag
 
-The system SHALL detect .NET projects only while `DTWIZ_DOTNET_OTEL` (or `--dotnet-otel`) is enabled. While it is off, no .NET scan or process scan runs, .NET projects are not listed, and `--project` pointing at a .NET directory is not treated as a .NET project. While it is on, `.NET` is not offered in the list of languages without automatic detection, because .NET projects are detected; while it is off, that entry remains available.
+The system SHALL detect .NET projects without any feature flag. `.NET` is not offered in the list of languages without automatic detection, because .NET projects are detected.
 
-#### Scenario: Flag off
+#### Scenario: Project listed
 
-- **GIVEN** the flag is not set
-- **AND** the scan scope contains a directory with a `.csproj` file
-- **WHEN** `dtwiz install otel` scans for projects
-- **THEN** that directory is not listed as a .NET project
-
-#### Scenario: Flag on through the environment
-
-- **GIVEN** `DTWIZ_DOTNET_OTEL=true`
-- **AND** the scan scope contains a directory with a `.csproj` file
+- **GIVEN** the scan scope contains a directory with a `.csproj` file
 - **WHEN** `dtwiz install otel` scans for projects
 - **THEN** the directory is listed as a .NET project
 
-#### Scenario: Flag on through the command line
+#### Scenario: Removed flag is not accepted
 
-- **GIVEN** `--dotnet-otel` is passed
-- **WHEN** `dtwiz setup` scans for projects
-- **THEN** .NET projects in the scan scope are listed
-
-#### Scenario: Flag visible in status
-
-- **GIVEN** the flag is enabled
-- **WHEN** the user runs `dtwiz status`
-- **THEN** the Feature Flags section lists `DTWIZ_DOTNET_OTEL` as enabled with its source
+- **WHEN** the user runs `dtwiz setup --dotnet-otel`
+- **THEN** the command fails with an unknown-flag error
 
 ### Requirement: .NET project discovery
 
@@ -73,21 +58,20 @@ The system SHALL detect .NET projects by scanning the same scope and with the sa
 
 ### Requirement: .NET project selection by path
 
-When the user passes `--project <path>` and the directory contains a solution or project file, the system SHALL treat it as a .NET project without scanning, provided the flag is enabled and no other runtime's markers take precedence under the existing precedence rules.
+When the user passes `--project <path>` and the directory contains a solution or project file, the system SHALL treat it as a .NET project without scanning, provided no other runtime's markers take precedence under the existing precedence rules.
 
 #### Scenario: Explicit .NET project path
 
-- **GIVEN** the flag is enabled
-- **AND** `./api` contains `Api.csproj` and no other runtime's markers
+- **GIVEN** `./api` contains `Api.csproj` and no other runtime's markers
 - **WHEN** `dtwiz install otel --project ./api` runs
 - **THEN** the .NET flow starts for that project
 
 #### Scenario: Other runtime markers present
 
-- **GIVEN** the flag is enabled
-- **AND** `./web` contains both `package.json` and a `.csproj`
+- **GIVEN** `./web` contains both `package.json` and a `.csproj`
 - **WHEN** `dtwiz install otel --project ./web` runs
-- **THEN** the project is handled as before this change, as a Node.js project
+- **THEN** the project is handled as a Node.js project
+- **AND** the .NET flow does not start
 
 ### Requirement: Service discovery from project files
 
@@ -363,12 +347,11 @@ IIS worker processes SHALL NOT be associated with projects by the process scan, 
 
 ### Requirement: Selection and outcome in step 1
 
-When the flag is on, a .NET project SHALL be listed in the project selection together with other runtimes, labelled as .NET, with its path, the files that identified it and any running PIDs. Selecting it SHALL show the discovered services with their target framework and any not-supported flags, and SHALL end in the manual-steps outcome with the Dynatrace .NET walkthrough. Nothing SHALL be installed, stopped or started.
+A .NET project SHALL be listed in the project selection together with other runtimes, labelled as .NET, with its path, the files that identified it and any running PIDs. Selecting it SHALL show the discovered services with their target framework and any not-supported flags, and SHALL end in the manual-steps outcome with the Dynatrace .NET walkthrough. Nothing SHALL be installed, stopped or started.
 
 #### Scenario: Project listed with PIDs
 
-- **GIVEN** the flag is enabled
-- **AND** a detected .NET project has a running application
+- **GIVEN** a detected .NET project that has a running application
 - **WHEN** the project selection is shown
 - **THEN** the project appears with the label .NET and `← PIDs: <pid>`
 

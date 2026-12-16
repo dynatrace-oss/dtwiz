@@ -2,25 +2,24 @@
 
 ## Purpose
 
-Define the overall behavior of automatic OpenTelemetry instrumentation for .NET applications in dtwiz: how it is gated, installed, activated and which targets it covers. Project detection is specified in `dotnet-project-detection`, launch in `dotnet-instrumentation-launch` and removal in `dotnet-otel-uninstall`.
+Define the overall behavior of automatic OpenTelemetry instrumentation for .NET applications in dtwiz: how it is installed, activated and which targets it covers. Project detection is specified in `dotnet-project-detection`, launch in `dotnet-instrumentation-launch` and removal in `dotnet-otel-uninstall`.
 
 ## Requirements
 
-### Requirement: .NET instrumentation is gated by a feature flag
+### Requirement: .NET instrumentation is generally available
 
-All .NET OpenTelemetry behavior SHALL be available only while the `DTWIZ_DOTNET_OTEL` feature flag (CLI flag `--dotnet-otel`) is enabled. It is off by default. While it is off, dtwiz behaves exactly as it did before .NET support was added.
+.NET OpenTelemetry behavior SHALL be available without any feature flag, like the other runtimes. There SHALL be no `--dotnet-otel` CLI flag and no `DTWIZ_DOTNET_OTEL` environment variable.
 
-#### Scenario: Flag off
+#### Scenario: No flag needed
 
-- **GIVEN** neither `DTWIZ_DOTNET_OTEL` nor `--dotnet-otel` is set
-- **WHEN** `dtwiz install otel` or `dtwiz setup` runs in a directory containing a .NET project
-- **THEN** the project is not detected as a .NET project and no .NET-specific output appears
-
-#### Scenario: Flag on
-
-- **GIVEN** `DTWIZ_DOTNET_OTEL=true` is set
 - **WHEN** `dtwiz install otel` or `dtwiz setup` runs in a directory containing a .NET project
 - **THEN** the project is offered according to the `dotnet-project-detection` capability
+
+#### Scenario: Removed flag is rejected
+
+- **WHEN** the user runs `dtwiz install otel --dotnet-otel`
+- **THEN** the command fails with an unknown-flag error
+- **AND** `DTWIZ_DOTNET_OTEL=true` has no effect on any command
 
 ### Requirement: No changes to the user's project
 
@@ -154,7 +153,7 @@ The system SHALL instrument framework-dependent applications on a modern .NET ve
 
 #### Scenario: Service that cannot be instrumented
 
-- **GIVEN** the flag is enabled and a selected project has a service targeting `net8.0`
+- **GIVEN** a selected project has a service targeting `net8.0`
 - **WHEN** the plan is executed
 - **THEN** that service is not built or launched
 - **AND** the user is pointed to the Dynatrace .NET walkthrough for it
