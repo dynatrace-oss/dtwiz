@@ -6,22 +6,15 @@ Define step 2 of .NET OpenTelemetry auto-instrumentation: the prerequisite check
 
 ## Requirements
 
-### Requirement: Plan is offered for a selected .NET project
+### Requirement: Plan is offered for every selected .NET project
 
-While the `DTWIZ_DOTNET_OTEL` flag is enabled, selecting a detected .NET project SHALL build an instrumentation plan for it and offer that plan through the same preview and confirmation flow as the other runtimes. With the flag off, nothing .NET-specific SHALL appear.
+Selecting a detected .NET project SHALL build an instrumentation plan for it and offer that plan through the same preview and confirmation flow as the other runtimes.
 
-#### Scenario: Flag on, project selected
+#### Scenario: Project selected
 
-- **GIVEN** `DTWIZ_DOTNET_OTEL=true`
-- **AND** a detected .NET project with one runnable service
+- **GIVEN** a detected .NET project with one runnable service
 - **WHEN** the user selects the project
 - **THEN** a plan preview for that project is shown instead of the step-1 manual-steps outcome
-
-#### Scenario: Flag off
-
-- **GIVEN** the flag is not enabled
-- **WHEN** `dtwiz install otel` runs in a directory containing a .NET project
-- **THEN** no .NET plan is built and behavior is unchanged
 
 ### Requirement: Prerequisite check
 
