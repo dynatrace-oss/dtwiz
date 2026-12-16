@@ -49,17 +49,76 @@ func loginPlatformToken() (envURL, token string, err error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), provisionTimeout)
 	defer cancel()
-	t, err := newOAuthLoginClient().PlatformToken(ctx, installer.AppsURL(envURL))
-	if errors.Is(err, oauth.ErrProvisioningNotAllowed) {
-		return "", "", fmt.Errorf("%s\n%s: %w", provisioningNotAllowed(), provisioningNotAllowedHint, err)
-	}
+	client, appsURL := newOAuthLoginClient(), installer.AppsURL(envURL)
+	t, err := platformTokenFromLogin(ctx, client, appsURL)
 	if err != nil {
-		return "", "", fmt.Errorf("get dtwiz's platform token: %w", err)
+		return "", "", err
+	}
+	if !t.Created && tokenRejected(checkLoginToken(envURL, t.Token)) {
+		// The token no longer works, for example because an admin deleted
+		// its service user. dtwiz creates a new one rather than failing until
+		// the next login.
+		logger.Verbose("the tenant rejected dtwiz's platform token, creating a new one", "service_user", t.ServiceUser)
+		if err := oauth.DiscardPlatformToken(appsURL); err != nil {
+			return "", "", err
+		}
+		if t, err = platformTokenFromLogin(ctx, client, appsURL); err != nil {
+			return "", "", err
+		}
 	}
 	if t.Created {
 		logger.Verbose("created dtwiz's platform token", "service_user", t.ServiceUser)
+		waitUntilAccepted(ctx, envURL, t.Token)
 	}
 	return envURL, t.Token, nil
+}
+
+// tokenWaitInterval is how often waitUntilAccepted checks a new token. A
+// variable so tests can shorten it.
+var tokenWaitInterval = 2 * time.Second
+
+// waitUntilAccepted waits until the tenant accepts a token dtwiz just created:
+// for a few seconds after creation it rejects it with 403. It gives up when
+// ctx ends and leaves any error to the command's own credential check.
+func waitUntilAccepted(ctx context.Context, envURL, token string) {
+	for tokenRejected(checkLoginToken(envURL, token)) {
+		logger.Verbose("waiting for the tenant to accept dtwiz's new platform token")
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(tokenWaitInterval):
+		}
+	}
+}
+
+// checkLoginToken checks dtwiz's stored platform token against the tenant
+// before a command uses it. A variable so tests can replace it.
+var checkLoginToken = checkPlatformToken
+
+// tokenRejected reports whether err from checkPlatformToken means the tenant
+// rejected dtwiz's token, not that it was unreachable. A deleted token gets
+// 403, not 401, so both count. dtwiz controls this token's scopes and policy,
+// so a 403 means it was deleted or its policy was unbound, and creating a new
+// token fixes both.
+func tokenRejected(err error) bool {
+	var authErr *installer.AuthError
+	if !errors.As(err, &authErr) {
+		return false
+	}
+	return authErr.Reason == "authentication_failed" || authErr.Reason == "invalid_token"
+}
+
+// platformTokenFromLogin returns dtwiz's platform token for environment,
+// creating it if needed, with the errors commands show.
+func platformTokenFromLogin(ctx context.Context, client *oauth.Client, environment string) (*oauth.PlatformToken, error) {
+	t, err := client.PlatformToken(ctx, environment)
+	if errors.Is(err, oauth.ErrProvisioningNotAllowed) {
+		return nil, fmt.Errorf("%s\n%s: %w", provisioningNotAllowed(), provisioningNotAllowedHint, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get dtwiz's platform token: %w", err)
+	}
+	return t, nil
 }
 
 // provisioningNotAllowed says which permissions dtwiz's token needs.
