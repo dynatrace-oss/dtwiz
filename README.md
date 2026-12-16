@@ -112,7 +112,7 @@ After login, `dtwiz` creates its own platform token, as the QuickStart app does:
 - **Credential order.** `--platform-token`, then `DT_PLATFORM_TOKEN`, then the token from `dtwiz auth login`. Without `--environment` or `DT_ENVIRONMENT`, `dtwiz` uses dtctl's current context when it is logged in to that environment. It never writes dtctl's config.
 - **Storage.** The session and the token are kept in `dtwiz`'s config directory, with the secrets in the OS keyring. Where there is no keyring (containers, CI runners), set `DTWIZ_TOKEN_STORAGE=file` to keep them in files only you can read.
 - **`dtwiz auth status`** lists the environments you are logged in to. `dtwiz status` shows which credential is in use. Neither prints a token.
-- **`dtwiz auth logout`** removes the session and the token from this machine. Configs `dtwiz` already wrote keep working; to revoke their token, delete the service user in **Identity & access management**. Logging in again reuses the same service user.
+- **`dtwiz auth logout`** removes the session and the token from this machine. Configs `dtwiz` already wrote keep working; to revoke their token, delete the service user's platform tokens in **Identity & access management**, then the service user. Logging in again reuses the same service user.
 
 ## Installation
 
