@@ -242,19 +242,28 @@ func loadSecret(r *record, kind string) (string, error) {
 // gone are not an error.
 func deleteSecrets(r *record) error {
 	for _, kind := range []string{secretRefreshToken, secretPlatformToken} {
-		if r.Storage == storageFile {
-			path, err := tokenFile(r.Environment, kind)
-			if err != nil {
-				return err
-			}
-			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			continue
-		}
-		if err := keyring.Delete(keyringService, secretKey(r.Environment, kind)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		if err := deleteSecret(r, kind); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// deleteSecret removes one of r's secrets. A secret that is already gone is
+// not an error.
+func deleteSecret(r *record, kind string) error {
+	if r.Storage == storageFile {
+		path, err := tokenFile(r.Environment, kind)
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if err := keyring.Delete(keyringService, secretKey(r.Environment, kind)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		return err
 	}
 	return nil
 }

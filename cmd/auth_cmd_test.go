@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -120,9 +121,12 @@ func stubOAuthLogin(t *testing.T) *int {
 }
 
 // stubOAuthLoginIAM is stubOAuthLogin with an IAM API that answers 403 to
-// everything when forbid is set.
+// everything when forbid is set. The first token it creates is
+// testDtwizToken, later ones get a "-<n>" suffix. The tenant accepts every
+// stored token.
 func stubOAuthLoginIAM(t *testing.T, forbid bool) *int {
 	t.Helper()
+	tokens := 0
 	iam := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -132,7 +136,12 @@ func stubOAuthLoginIAM(t *testing.T, forbid bool) *int {
 		case strings.HasSuffix(r.URL.Path, "/service-users"):
 			_, _ = w.Write([]byte(`{"uuid":"test-user","groupUuid":"test-group"}`))
 		case strings.HasSuffix(r.URL.Path, "/platform-token"):
-			_, _ = w.Write([]byte(`{"token":"dt0s16.TEST.secret"}`))
+			tokens++
+			token := testDtwizToken
+			if tokens > 1 {
+				token = fmt.Sprintf("%s-%d", testDtwizToken, tokens)
+			}
+			_, _ = w.Write([]byte(`{"token":"` + token + `"}`))
 		default:
 			w.WriteHeader(http.StatusNoContent)
 		}
@@ -156,7 +165,16 @@ func stubOAuthLoginIAM(t *testing.T, forbid bool) *int {
 		}).WithAPI(iam.URL)
 	}
 	t.Cleanup(func() { newOAuthLoginClient = orig })
+	stubCheckLoginToken(t, func(string, string) error { return nil })
 	return &calls
+}
+
+// stubCheckLoginToken replaces the tenant check of dtwiz's stored token.
+func stubCheckLoginToken(t *testing.T, check func(envURL, token string) error) {
+	t.Helper()
+	orig, origInterval := checkLoginToken, tokenWaitInterval
+	checkLoginToken, tokenWaitInterval = check, time.Millisecond
+	t.Cleanup(func() { checkLoginToken, tokenWaitInterval = orig, origInterval })
 }
 
 // captureAuthOutput returns what fn prints through display.Println, which
