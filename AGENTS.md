@@ -37,7 +37,9 @@ cmd/
   root.go                       # cobra root, persistent flags; setupClientFromCreds(), setupClient()
   auth.go                       # getDtEnvironment(), accessToken(), platformToken(), URL helpers
   analyze.go, recommend.go, setup.go, status.go, version.go, watch.go
-  install.go, update.go, uninstall.go
+  install.go, update.go, uninstall.go   # parent commands: shared flags, help func
+  install_<method>.go, update_<method>.go, uninstall_<method>.go
+                                # one file per leaf command (+ matching _test.go)
 pkg/
   analyzer/                     # system detection (platform, Docker, K8s, OneAgent, OTel, AWS, Azure, services)
   client/                       # typed Dynatrace HTTP client: Client, ClassicClient, PlatformClient
@@ -198,6 +200,7 @@ Each package has a single responsibility. Before adding a file to an existing pa
 - **Flag split opportunities, do not split unprompted.** When you touch a long file and find several independent concerns in it, tell the user and ask whether to split it. Moving code can turn a small change into a diff of hundreds of lines, so the user decides whether it is worth it.
   - **Moving code and changing logic never share a commit.** If the user agrees, do the split as a separate housekeeping step so it can be committed on its own, either before the logic work or after it. Offer both.
   - **Do not switch between files mid-task.** If you find a split opportunity in file A while the logic work still has open items in file A, or has already touched other files, finish all the logic changes in all files first. Suggest the splits once, afterwards, as a list. Splitting before starting is also fine if the user asks for it up front.
+- **One file per Cobra command.** Every Cobra command in `cmd/` lives in its own file named `<verb>_<method>.go` (e.g. `install_otel_python.go`), holding the command definition, its flag variables, and an `init()` that registers its flags and calls `parentCmd.AddCommand(...)`. The parent file (`install.go`) keeps only the parent command, its shared persistent flags and help func. Helpers shared by several commands go in the parent command's file or their own file, never in one sibling's file. Tests follow the same rule: `install_otel_python.go` is tested in `install_otel_python_test.go`; a test spanning several commands belongs in the parent's `_test.go`.
 - **Tests mirror production files.** Tests for code in `foo.go` live in `foo_test.go`. A test file with no matching production file, such as `feature_outcomes_test.go` covering three other files, makes the code under test hard to find. If a test covers several files, put each test next to the file it exercises.
 - **Shared test helpers** (fakes, stubs, capture functions) live in the `_test.go` file of the production code they support, or in a dedicated `helpers_test.go` when several files use them.
 
