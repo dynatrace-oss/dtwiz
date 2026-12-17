@@ -32,7 +32,7 @@ var installOtelCmd = &cobra.Command{
 			return err
 		}
 		installer.ResetInstallTelemetry()
-		manualLang, installErr := installOtelCollectorWithProjectFn(envURL, classicTok, platformTok, otelProject, installDryRun)
+		followUp, installErr := installOtelCollectorWithProjectFn(envURL, classicTok, platformTok, otelProject, installDryRun)
 		fireInstallEvents(cmd, installErr)
 		if installErr != nil {
 			if errors.Is(installErr, installer.ErrInstallCancelled) {
@@ -41,19 +41,16 @@ var installOtelCmd = &cobra.Command{
 			return installErr
 		}
 		if !installDryRun {
-			watchIngestOtelFn(envURL, platformTok, StartTime.UTC().Format(installer.IngestTimeFormat), manualLang, buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
+			watchIngestOtelFn(envURL, platformTok, StartTime.UTC().Format(installer.IngestTimeFormat), followUp, buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
 		}
 		return nil
 	},
 }
 
-// watchIngestFn starts the post-install ingest watch; tests replace it.
-var watchIngestFn = installer.WatchIngestWithEvent
-
 // finishStandaloneOtelInstall is the shared tail of the standalone otel-<lang> handlers:
 // it reports the install events, treats a declined install as a clean exit and starts
-// the ingest watch after a real (non-dry-run) success.
-func finishStandaloneOtelInstall(cmd *cobra.Command, envURL, platformTok string, installErr error) error {
+// the ingest watch after a real (non-dry-run) success, with followUp in its footer.
+func finishStandaloneOtelInstall(cmd *cobra.Command, envURL, platformTok string, followUp installer.FollowUp, installErr error) error {
 	fireInstallEvents(cmd, installErr)
 	if installErr != nil {
 		if errors.Is(installErr, installer.ErrInstallCancelled) {
@@ -62,7 +59,7 @@ func finishStandaloneOtelInstall(cmd *cobra.Command, envURL, platformTok string,
 		return installErr
 	}
 	if !installDryRun {
-		watchIngestFn(envURL, platformTok, StartTime.UTC().Format(installer.IngestTimeFormat), buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
+		watchIngestOtelFn(envURL, platformTok, StartTime.UTC().Format(installer.IngestTimeFormat), followUp, buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
 	}
 	return nil
 }

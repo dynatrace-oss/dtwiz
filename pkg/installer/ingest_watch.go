@@ -20,7 +20,6 @@ import (
 	"github.com/dynatrace-oss/dtctl/sdk/httpclient"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
-	"github.com/dynatrace-oss/dtwiz/pkg/installer/internal/otelguide"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
 
@@ -106,7 +105,7 @@ type WatchSessionResult struct {
 }
 
 // watchOptions configures one watch session. Zero values mean "off": no status
-// line, no AWS account scope, the QuickStart footer, no manual-language call to
+// line, no AWS account scope, the QuickStart footer, no follow-up call to
 // action, no exit on data, and no self-monitoring callbacks.
 type watchOptions struct {
 	envURL        string
@@ -123,9 +122,9 @@ type watchOptions struct {
 	// cloudInstall shows the "See your cloud resources in the Clouds app" footer
 	// instead of the QuickStart link.
 	cloudInstall bool
-	// manualLang is the guide slug of a language the user selected for manual
-	// instrumentation (e.g. "php"); it adds a call to action to the footer.
-	manualLang string
+	// followUp adds a call to action with a guide link to the footer when it
+	// is not zero.
+	followUp FollowUp
 	// exitOnData ends the session after the first poll that finds data, and at the
 	// timeout without asking whether to continue. Only `dtwiz watch` sets it.
 	exitOnData bool
@@ -165,13 +164,12 @@ func WatchIngestStandalone(envURL, pToken, fromClause string, exitOnData bool, o
 	})
 }
 
-// WatchIngestOtelWithEvent is like WatchIngestWithEvent but also shows a call to
-// action to instrument the application when manualLang is the guide slug of a
-// language the user selected for manual instrumentation (e.g. "php").
-func WatchIngestOtelWithEvent(envURL, pToken, fromClause, manualLang string, onSnapshot, onComplete func(WatchSessionResult)) {
+// WatchIngestOtelWithEvent is like WatchIngestWithEvent but also shows followUp
+// in the footer when it is not zero.
+func WatchIngestOtelWithEvent(envURL, pToken, fromClause string, followUp FollowUp, onSnapshot, onComplete func(WatchSessionResult)) {
 	watchIngest(watchOptions{
 		envURL: envURL, platformToken: pToken, from: fromClause,
-		manualLang: manualLang,
+		followUp:   followUp,
 		onSnapshot: onSnapshot, onComplete: onComplete,
 	})
 }
@@ -381,7 +379,7 @@ func watchIngest(opts watchOptions) (result WatchSessionResult) {
 		// Footer
 		separator := " ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
 		highlight.Fprint(&buf, separator)
-		renderManualLangFooter(&buf, opts.manualLang, highlight, linkFn)
+		renderFollowUpFooter(&buf, opts.followUp, highlight, linkFn)
 		if opts.cloudInstall {
 			highlight.Fprintf(&buf, " 👉 See your cloud resources in the Clouds app\n")
 			fmt.Fprintf(&buf, "    %s\n", linkFn(appsURL+"/ui/apps/dynatrace.clouds/smartscape/services", "→ Open Clouds"))
@@ -419,17 +417,14 @@ func watchIngest(opts watchOptions) (result WatchSessionResult) {
 	}
 }
 
-// renderManualLangFooter writes the footer lines that point to the
-// instrumentation guide of the language the user selected. It writes nothing
-// when no language was selected or the slug is unknown.
-func renderManualLangFooter(buf *strings.Builder, slug string, highlight *color.Color, linkFn func(string, string) string) {
-	lang, ok := otelguide.BySlug(slug)
-	if !ok {
+// renderFollowUpFooter writes the footer lines of a follow-up: its title and
+// its guide link. It writes nothing for the zero value.
+func renderFollowUpFooter(buf *strings.Builder, followUp FollowUp, highlight *color.Color, linkFn func(string, string) string) {
+	if followUp.IsZero() {
 		return
 	}
-	title, guideURL := otelguide.FooterLine(lang)
-	highlight.Fprintf(buf, " 👉 %s\n", title)
-	fmt.Fprintf(buf, "    %s\n", linkFn(guideURL, "→ "+guideURL))
+	highlight.Fprintf(buf, " 👉 %s\n", followUp.Title)
+	fmt.Fprintf(buf, "    %s\n", linkFn(followUp.URL, "→ "+followUp.URL))
 }
 
 func renderWatchSections(buf *strings.Builder, state watchState, appsURL string, highlight, dim, bold *color.Color, linkFn func(string, string) string) {

@@ -8,19 +8,25 @@ import (
 	"testing"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/test/helpers"
 )
 
-// countingPlan is an InstrumentationPlan that records whether it was executed.
+// countingPlan is an InstrumentationPlan that records whether it was executed
+// and returns followUp and err from Execute.
 type countingPlan struct {
 	runtimeName string
 	printed     bool
 	executes    int
+	followUp    installer.FollowUp
 	err         error
 }
 
 func (p *countingPlan) Runtime() string { return p.runtimeName }
 func (p *countingPlan) PrintPlanSteps() { p.printed = true }
-func (p *countingPlan) Execute() error  { p.executes++; return p.err }
+func (p *countingPlan) Execute() (installer.FollowUp, error) {
+	p.executes++
+	return p.followUp, p.err
+}
 
 // planRequest records the arguments createRuntimePlanFn was called with.
 type planRequest struct {
@@ -97,11 +103,14 @@ func TestInstallStandaloneRuntime_DryRunPrintsPlanAndNeverExecutes(t *testing.T)
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, true)
+	followUp, err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, true)
 
 	// Assert
 	if err != nil {
 		t.Fatalf("error = %v, want nil", err)
+	}
+	if !followUp.IsZero() {
+		t.Errorf("follow-up = %+v on a dry run, want zero", followUp)
 	}
 	if !plan.printed {
 		t.Error("plan steps were not printed")
@@ -121,11 +130,14 @@ func TestInstallStandaloneRuntime_DeclinedConfirmationReturnsCancelled(t *testin
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
+	followUp, err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
 
 	// Assert
 	if !errors.Is(err, installer.ErrInstallCancelled) {
 		t.Fatalf("error = %v, want ErrInstallCancelled", err)
+	}
+	if !followUp.IsZero() {
+		t.Errorf("follow-up = %+v after a declined prompt, want zero", followUp)
 	}
 	if plan.executes != 0 {
 		t.Errorf("Execute called %d times after a declined prompt, want 0", plan.executes)
@@ -140,7 +152,7 @@ func TestInstallStandaloneRuntime_AutoConfirmSkipsPromptAndExecutes(t *testing.T
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
+	_, err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
 
 	// Assert
 	if err != nil {
@@ -148,6 +160,49 @@ func TestInstallStandaloneRuntime_AutoConfirmSkipsPromptAndExecutes(t *testing.T
 	}
 	if plan.executes != 1 {
 		t.Errorf("Execute called %d times, want 1", plan.executes)
+	}
+}
+
+func TestInstallStandaloneRuntime_ReturnsPlanFollowUp(t *testing.T) {
+	// Arrange
+	setupAutoConfirmedTempInstall(t)
+	want := installer.FollowUp{Title: "Finish instrumenting your Go app", URL: "https://dt-url.net/otel-go"}
+	stubStandalonePlan(t, &countingPlan{runtimeName: "Go", followUp: want})
+	project := goProjectDir(t)
+
+	// Act
+	got, err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("error = %v, want nil", err)
+	}
+	if got != want {
+		t.Errorf("follow-up = %+v, want %+v", got, want)
+	}
+}
+
+func TestInstallOtelGo_ClientOnlyReturnsGoFollowUp(t *testing.T) {
+	// Arrange
+	setupAutoConfirmedTempInstall(t)
+	h := newHarness(t)
+	h.otelcFails["worker"] = true
+	plan, _ := newTwoServicePlan(t)
+	stubStandalonePlan(t, plan)
+	project := goProjectDir(t)
+	want := installer.FollowUp{Title: "Finish instrumenting your Go app", URL: "https://dt-url.net/otel-go"}
+
+	// Act
+	var got installer.FollowUp
+	var err error
+	helpers.CaptureStdout(t, func() { got, err = InstallOtelGo("https://env", "tok", "ptok", "", project, false) })
+
+	// Assert
+	if err != nil {
+		t.Fatalf("InstallOtelGo() error = %v", err)
+	}
+	if got != want {
+		t.Errorf("returned follow-up = %+v, want %+v", got, want)
 	}
 }
 
@@ -159,7 +214,7 @@ func TestInstallStandaloneRuntime_ExecuteErrorIsReturned(t *testing.T) {
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
+	_, err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
 
 	// Assert
 	if !errors.Is(err, wantErr) {
@@ -174,7 +229,7 @@ func TestInstallStandaloneRuntime_NilPlanReturnsError(t *testing.T) {
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
+	_, err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, false)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "no Go service found to instrument") {
@@ -190,7 +245,7 @@ func TestInstallStandaloneRuntime_UsesPortFromExistingCollectorConfig(t *testing
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, true)
+	_, err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, true)
 
 	// Assert
 	if err != nil {
@@ -208,7 +263,7 @@ func TestInstallStandaloneRuntime_NoCollectorConfigFallsBackTo4318(t *testing.T)
 	project := goProjectDir(t)
 
 	// Act
-	err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, true)
+	_, err := installStandaloneRuntime(testRuntime(nil), "https://env", "tok", "ptok", "", project, true)
 
 	// Assert
 	if err != nil {
@@ -328,8 +383,11 @@ func TestStandaloneWrappers_UseTheirOwnRuntime(t *testing.T) {
 		run         func() error
 		wantRuntime string
 	}{
-		{"InstallOtelGo", func() error { return InstallOtelGo("https://env", "tok", "ptok", "", goDir, true) }, "Go"},
-		{"InstallOtelDotnet", func() error { return InstallOtelDotnet("https://env", "tok", "ptok", "", dotnetDir, true) }, dotNetRuntimeName},
+		{"InstallOtelGo", func() error { _, err := InstallOtelGo("https://env", "tok", "ptok", "", goDir, true); return err }, "Go"},
+		{"InstallOtelDotnet", func() error {
+			_, err := InstallOtelDotnet("https://env", "tok", "ptok", "", dotnetDir, true)
+			return err
+		}, dotNetRuntimeName},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -363,8 +421,8 @@ func TestStandaloneWrappers_RejectOtherRuntimeProject(t *testing.T) {
 		run     func() error
 		wantErr string
 	}{
-		{"Go rejects .NET project", func() error { return InstallOtelGo("https://env", "tok", "ptok", "", dotnetDir, true) }, "could not detect Go project at path"},
-		{".NET rejects Go project", func() error { return InstallOtelDotnet("https://env", "tok", "ptok", "", goDir, true) }, "could not detect " + dotNetRuntimeName + " project at path"},
+		{"Go rejects .NET project", func() error { _, err := InstallOtelGo("https://env", "tok", "ptok", "", dotnetDir, true); return err }, "could not detect Go project at path"},
+		{".NET rejects Go project", func() error { _, err := InstallOtelDotnet("https://env", "tok", "ptok", "", goDir, true); return err }, "could not detect " + dotNetRuntimeName + " project at path"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -412,7 +470,7 @@ func TestServiceNameFlag_GoServicesKeepDerivedNames(t *testing.T) {
 			recordServiceName(plan, "checkout")
 
 			// Act
-			err := plan.Execute()
+			_, err := plan.Execute()
 
 			// Assert
 			if err != nil {

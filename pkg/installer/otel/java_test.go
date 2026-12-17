@@ -263,7 +263,7 @@ func TestJavaInstrumentationPlan_Execute(t *testing.T) {
 	}
 
 	helpers.CaptureStdout(t, func() {
-		_ = plan.Execute()
+		_, _ = plan.Execute()
 	})
 }
 
@@ -315,7 +315,7 @@ func TestJavaInstrumentationPlan_Execute_MultiModuleDispatch(t *testing.T) {
 	}
 
 	helpers.CaptureStdout(t, func() {
-		_ = plan.Execute()
+		_, _ = plan.Execute()
 	})
 	output := colorBuf.String()
 
@@ -488,7 +488,7 @@ func TestBuildInstrumentedCmd_WrapperCmd(t *testing.T) {
 
 func TestInstallOtelJava_JavaNotFound(t *testing.T) {
 	t.Setenv("PATH", "")
-	err := InstallOtelJava("https://tenant.live.dynatrace.com", "token", "svc", "", false)
+	_, err := InstallOtelJava("https://tenant.live.dynatrace.com", "token", "svc", "", false)
 	if err == nil {
 		t.Fatal("expected error when java is not on PATH")
 	}
@@ -499,7 +499,7 @@ func TestInstallOtelJava_DryRun(t *testing.T) {
 	makeMavenProjectWithFatJar(t)
 
 	output := helpers.CaptureStdout(t, func() {
-		err := InstallOtelJava("https://tenant.live.dynatrace.com", "tok", "test-svc", "", true)
+		_, err := InstallOtelJava("https://tenant.live.dynatrace.com", "tok", "test-svc", "", true)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -530,7 +530,7 @@ func TestInstallOtelJava_SkipReturnsInstallCancelled(t *testing.T) {
 	setTestStdin(t, "\n") // skip project selection
 
 	helpers.CaptureStdout(t, func() {
-		err := InstallOtelJava("https://tenant.live.dynatrace.com", "tok", "", "", false)
+		_, err := InstallOtelJava("https://tenant.live.dynatrace.com", "tok", "", "", false)
 		if !errors.Is(err, installer.ErrInstallCancelled) {
 			t.Errorf("expected installer.ErrInstallCancelled when skipping, got %v", err)
 		}
@@ -549,7 +549,7 @@ func TestInstallOtelJava_NoBuildArtifact_NoRunningProcess(t *testing.T) {
 	setTestStdin(t, "1\n")
 
 	helpers.CaptureStdout(t, func() {
-		err := InstallOtelJava("https://tenant.live.dynatrace.com", "tok", "", "", false)
+		_, err := InstallOtelJava("https://tenant.live.dynatrace.com", "tok", "", "", false)
 		if err == nil {
 			t.Fatal("expected error when no build tool is present, got nil")
 		}
@@ -574,7 +574,7 @@ func TestInstallOtelJava_AutoBuildFails(t *testing.T) {
 	setTestStdin(t, "1\n")
 
 	helpers.CaptureStdout(t, func() {
-		err := InstallOtelJava("https://tenant.live.dynatrace.com", "tok", "", "", false)
+		_, err := InstallOtelJava("https://tenant.live.dynatrace.com", "tok", "", "", false)
 		if err == nil {
 			t.Fatal("expected error when auto-build fails, got nil")
 		}
@@ -651,5 +651,31 @@ func TestBuildInstrumentedCmd_JavaPrefixCommand(t *testing.T) {
 	}
 	if base := filepath.Base(cmd.Path); base != "java" && base != "java.exe" {
 		t.Fatalf("expected command to be java, got: %s", cmd.Path)
+	}
+}
+
+func TestJavaMultiModuleFollowUp(t *testing.T) {
+	tests := []struct {
+		name    string
+		skipped int
+		want    installer.FollowUp
+	}{
+		{name: "no sub-module skipped", skipped: 0},
+		{
+			name:    "one sub-module skipped",
+			skipped: 1,
+			want:    installer.FollowUp{Title: "Finish instrumenting your Java app", URL: "https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/java-auto"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := javaMultiModuleFollowUp(tt.skipped)
+
+			// Assert
+			if got != tt.want {
+				t.Errorf("javaMultiModuleFollowUp(%d) = %+v, want %+v", tt.skipped, got, tt.want)
+			}
+		})
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/internal/otelguide"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/environment"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
@@ -231,24 +232,25 @@ func buildJavaInstrumentationPlan(proj detectedProject, collectorEndpoint, token
 	}
 }
 
-func (p *JavaInstrumentationPlan) Execute() error {
+func (p *JavaInstrumentationPlan) Execute() (installer.FollowUp, error) {
 	if len(p.SubModules) > 0 {
 		if len(p.Project.RunningProcessIDs) > 0 {
 			fmt.Print("  Stopping running processes... ")
 			stopProcesses(p.Project.RunningProcessIDs)
 			fmt.Println("done.")
 		}
-		if err := p.executeMultiModule(); err != nil {
+		skipped, err := p.executeMultiModule()
+		if err != nil {
 			logger.Debug("multi-module execution failed", "error", err)
-			return err
+			return installer.FollowUp{}, err
 		}
-		return nil
+		return javaMultiModuleFollowUp(skipped), nil
 	}
 
 	agentPath, err := downloadJavaAgent()
 	if err != nil {
 		display.PrintStatusLine("error", fmt.Sprintf("failed to download agent: %v", err), display.ColorError)
-		return fmt.Errorf("downloading Java agent: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("downloading Java agent: %w", err)
 	}
 
 	if len(p.Project.RunningProcessIDs) > 0 {
@@ -265,11 +267,11 @@ func (p *JavaInstrumentationPlan) Execute() error {
 		if len(entrypoints) == 0 {
 			logger.Debug("no entrypoints found at execute time", "project", p.Project.Path)
 			display.PrintStatusLine("error", noEntrypointMessage(p.Project.Path), display.ColorError)
-			return fmt.Errorf("no runnable entrypoint detected in %s", p.Project.Path)
+			return installer.FollowUp{}, fmt.Errorf("no runnable entrypoint detected in %s", p.Project.Path)
 		}
 		ep = promptEntrypointSelection(entrypoints)
 		if ep == nil {
-			return fmt.Errorf("entrypoint selection cancelled")
+			return installer.FollowUp{}, fmt.Errorf("entrypoint selection cancelled")
 		}
 	}
 
@@ -280,7 +282,7 @@ func (p *JavaInstrumentationPlan) Execute() error {
 	logFile, err := os.Create(logPath)
 	if err != nil {
 		display.PrintStatusLine("error", fmt.Sprintf("failed to create log file: %v", err), display.ColorError)
-		return fmt.Errorf("creating log file: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("creating log file: %w", err)
 	}
 
 	logger.Debug("launching instrumented java process", "cmd", displayCmd, "dir", p.Project.Path)
@@ -289,24 +291,35 @@ func (p *JavaInstrumentationPlan) Execute() error {
 	proc, err := StartManagedProcess(svcName, svcName+".log", "", cmd, logFile)
 	if err != nil {
 		display.PrintStatusLine("error", fmt.Sprintf("failed to start process: %v", err), display.ColorError)
-		return fmt.Errorf("starting process: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("starting process: %w", err)
 	}
 	proc.portDetector = func(pid int) string { return detectJavaListeningPort(pid, p.Project.Path) }
 
 	aliveNames, _ := PrintProcessSummary([]*ManagedProcess{proc}, processSettleDelay)
 	if len(aliveNames) == 0 {
 		display.PrintStatusLine("error", "No services are running — check the logs above for errors.", display.ColorError)
-		return fmt.Errorf("no services started — process failed to start")
+		return installer.FollowUp{}, fmt.Errorf("no services started — process failed to start")
 	}
 
 	updateOtelCollectorIfPresent(p.EnvURL, p.Token, false)
-	return nil
+	return installer.FollowUp{}, nil
+}
+
+// javaMultiModuleFollowUp returns the Java follow-up when sub-modules were
+// skipped because they have no runnable entrypoint; zero otherwise.
+func javaMultiModuleFollowUp(skipped int) installer.FollowUp {
+	if skipped == 0 {
+		return installer.FollowUp{}
+	}
+	return otelguide.RuntimeFollowUp(otelguide.SlugJava)
 }
 
 // InstallOtelJava is the main entry point for the `dtwiz install otel-java` command.
-func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool) error {
+// It returns the Java follow-up when the multi-module path skipped a sub-module;
+// the follow-up is zero after a dry run, a decline or an error.
+func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool) (installer.FollowUp, error) {
 	if _, err := validateJavaPrerequisites(); err != nil {
-		return err
+		return installer.FollowUp{}, err
 	}
 
 	if serviceName == "" {
@@ -320,7 +333,7 @@ func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool
 		cleanProjectPath := filepath.Clean(projectPath)
 		info, err := os.Stat(cleanProjectPath)
 		if err != nil {
-			return fmt.Errorf("project path %q: %w", projectPath, err)
+			return installer.FollowUp{}, fmt.Errorf("project path %q: %w", projectPath, err)
 		}
 		if info.IsDir() {
 			proj = ScannedProject{Path: cleanProjectPath}
@@ -332,13 +345,13 @@ func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool
 		logger.Debug("detected java projects", "count", len(projects))
 		if len(projects) == 0 {
 			display.PrintStatusLine("error", "no Java projects detected", display.ColorError)
-			return fmt.Errorf("no Java projects detected")
+			return installer.FollowUp{}, fmt.Errorf("no Java projects detected")
 		}
 
 		sel := promptProjectSelection("Java", projects)
 		if sel == nil {
 			logger.Debug("user skipped project selection")
-			return installer.ErrInstallCancelled
+			return installer.FollowUp{}, installer.ErrInstallCancelled
 		}
 		proj = *sel
 	}
@@ -370,16 +383,16 @@ func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool
 
 		if dryRun {
 			display.PrintStatusLine("dry-run", "no changes made", display.ColorMuted)
-			return nil
+			return installer.FollowUp{}, nil
 		}
 
 		ok, err := installer.ConfirmProceed("  Proceed with multi-module instrumentation?")
 		if err != nil {
-			return fmt.Errorf("reading confirmation: %w", err)
+			return installer.FollowUp{}, fmt.Errorf("reading confirmation: %w", err)
 		}
 		if !ok {
 			fmt.Println("  Installation cancelled.")
-			return installer.ErrInstallCancelled
+			return installer.FollowUp{}, installer.ErrInstallCancelled
 		}
 
 		if len(proj.RunningProcessIDs) > 0 {
@@ -387,11 +400,12 @@ func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool
 			stopProcesses(proj.RunningProcessIDs)
 		}
 
-		if err := plan.executeMultiModule(); err != nil {
-			return err
+		skipped, err := plan.executeMultiModule()
+		if err != nil {
+			return installer.FollowUp{}, err
 		}
 		warnIfCollectorUnreachable(collectorEndpoint)
-		return nil
+		return javaMultiModuleFollowUp(skipped), nil
 	}
 
 	entrypoints := detectJavaEntrypoints(proj.Path)
@@ -399,29 +413,29 @@ func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool
 	if len(entrypoints) == 0 {
 		if dryRun {
 			display.PrintStatusLine("dry-run", "no runnable entrypoint detected — build the project first", display.ColorMuted)
-			return nil
+			return installer.FollowUp{}, nil
 		}
 		if err := attemptSingleModuleBuild(proj.Path); err != nil {
 			display.PrintStatusLine("error", noEntrypointMessage(proj.Path), display.ColorError)
-			return err
+			return installer.FollowUp{}, err
 		}
 		entrypoints = detectJavaEntrypoints(proj.Path)
 		logger.Debug("detected java entrypoints after build", "count", len(entrypoints), "project", proj.Path)
 		if len(entrypoints) == 0 {
 			display.PrintStatusLine("error", noEntrypointMessage(proj.Path), display.ColorError)
-			return fmt.Errorf("no runnable entrypoint detected")
+			return installer.FollowUp{}, fmt.Errorf("no runnable entrypoint detected")
 		}
 	}
 
 	ep := promptEntrypointSelection(entrypoints)
 	if ep == nil {
 		logger.Debug("user skipped entrypoint selection")
-		return nil
+		return installer.FollowUp{}, nil
 	}
 
 	agentPath, err := javaAgentPath()
 	if err != nil {
-		return fmt.Errorf("resolving Java agent path: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("resolving Java agent path: %w", err)
 	}
 	launchDisplay := displayInstrumentedCmd(*ep, agentPath)
 
@@ -449,7 +463,7 @@ func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool
 	if dryRun {
 		logger.Debug("dry-run mode, skipping execution")
 		display.PrintStatusLine("dry-run", "no changes made", display.ColorMuted)
-		return nil
+		return installer.FollowUp{}, nil
 	}
 
 	confirmText := "  Proceed with installation?"
@@ -458,16 +472,16 @@ func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool
 	}
 	ok, err := installer.ConfirmProceed(confirmText)
 	if err != nil {
-		return fmt.Errorf("reading confirmation: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("reading confirmation: %w", err)
 	}
 	if !ok {
 		fmt.Println("  Installation cancelled.")
-		return installer.ErrInstallCancelled
+		return installer.FollowUp{}, installer.ErrInstallCancelled
 	}
 
 	agentPath, err = downloadJavaAgent()
 	if err != nil {
-		return fmt.Errorf("downloading Java agent: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("downloading Java agent: %w", err)
 	}
 
 	stopProcesses(proj.RunningProcessIDs)
@@ -475,7 +489,7 @@ func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool
 	logPath := filepath.Join(proj.Path, serviceName+".log")
 	logFile, err := os.Create(logPath)
 	if err != nil {
-		return fmt.Errorf("creating log file: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("creating log file: %w", err)
 	}
 
 	launchDisplay = displayInstrumentedCmd(*ep, agentPath)
@@ -484,18 +498,18 @@ func InstallOtelJava(envURL, token, serviceName, projectPath string, dryRun bool
 
 	proc, err := StartManagedProcess(serviceName, serviceName+".log", "", cmd, logFile)
 	if err != nil {
-		return fmt.Errorf("starting instrumented process: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("starting instrumented process: %w", err)
 	}
 	proc.portDetector = func(pid int) string { return detectJavaListeningPort(pid, proj.Path) }
 
 	aliveNames, _ := PrintProcessSummary([]*ManagedProcess{proc}, processSettleDelay)
 	if len(aliveNames) == 0 {
 		display.PrintStatusLine("error", "No services are running — check the logs above for errors.", display.ColorError)
-		return nil
+		return installer.FollowUp{}, nil
 	}
 
 	updateOtelCollectorIfPresent(envURL, token, dryRun)
 	warnIfCollectorUnreachable(collectorEndpoint)
 
-	return nil
+	return installer.FollowUp{}, nil
 }

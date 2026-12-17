@@ -99,7 +99,7 @@ func TestExecute_ReturnsClassifiedErrorWhenNothingIsInstrumented(t *testing.T) {
 			}
 
 			var err error
-			helpers.CaptureStdout(t, func() { err = plan.Execute() })
+			helpers.CaptureStdout(t, func() { _, err = plan.Execute() })
 
 			if got := kind(err); got != tt.want {
 				t.Errorf("Execute() error = %q (%v), want %q", got, err, tt.want)
@@ -118,7 +118,7 @@ func TestExecute_TotalFailureKeepsOtelcAndClientOnlyErrors(t *testing.T) {
 	plan, _ := newTwoServicePlan(t)
 
 	var err error
-	helpers.CaptureStdout(t, func() { err = plan.Execute() })
+	helpers.CaptureStdout(t, func() { _, err = plan.Execute() })
 
 	var netErr *installer.NetworkError
 	if !errors.As(err, &netErr) || netErr.Reason != "otelc-install" {

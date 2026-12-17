@@ -177,7 +177,8 @@ func buildMultiModulePlan(mm *MultiModuleProject, proj ScannedProject, collector
 // executeMultiModule runs the multi-module build (when BuildCommand is set), launches each sub-module,
 // prints a process summary, and updates the OTel Collector config if present.
 // It returns an error if any critical step fails (build, agent download, no services started/running).
-func (p *JavaInstrumentationPlan) executeMultiModule() error {
+// skipped counts the sub-modules without a runnable entrypoint; it is 0 whenever err is not nil.
+func (p *JavaInstrumentationPlan) executeMultiModule() (skipped int, err error) {
 	if p.BuildCommand != "" {
 		display.PrintStatusLine("build", "Running "+p.BuildCommand+"...", display.ColorOK)
 		fields := strings.Fields(p.BuildCommand)
@@ -194,14 +195,14 @@ func (p *JavaInstrumentationPlan) executeMultiModule() error {
 		}
 		if err := cmd.Run(); err != nil {
 			display.PrintStatusLine("error", "build failed: "+err.Error(), display.ColorError)
-			return fmt.Errorf("build failed: %w", err)
+			return 0, fmt.Errorf("build failed: %w", err)
 		}
 	}
 
 	agentPath, err := downloadJavaAgent()
 	if err != nil {
 		display.PrintStatusLine("error", fmt.Sprintf("failed to download agent: %v", err), display.ColorError)
-		return fmt.Errorf("failed to download agent: %w", err)
+		return 0, fmt.Errorf("failed to download agent: %w", err)
 	}
 
 	var procs []*ManagedProcess
@@ -209,6 +210,7 @@ func (p *JavaInstrumentationPlan) executeMultiModule() error {
 		entrypoints := detectJavaEntrypoints(sub.Path)
 		if len(entrypoints) == 0 {
 			display.PrintStatusLine("skip", sub.Name+": no runnable entrypoint found", display.ColorMuted)
+			skipped++
 			continue
 		}
 		ep := &entrypoints[0]
@@ -236,15 +238,15 @@ func (p *JavaInstrumentationPlan) executeMultiModule() error {
 
 	if len(procs) == 0 {
 		display.PrintStatusLine("error", "No services started.", display.ColorError)
-		return fmt.Errorf("no services started")
+		return 0, fmt.Errorf("no services started")
 	}
 
 	aliveNames, _ := PrintProcessSummary(procs, processSettleDelay)
 	if len(aliveNames) == 0 {
 		display.PrintStatusLine("error", "No services are running — check the logs above for errors.", display.ColorError)
-		return fmt.Errorf("no services are running")
+		return 0, fmt.Errorf("no services are running")
 	}
 
 	updateOtelCollectorIfPresent(p.EnvURL, p.Token, false)
-	return nil
+	return skipped, nil
 }

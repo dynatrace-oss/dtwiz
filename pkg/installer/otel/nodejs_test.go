@@ -44,6 +44,45 @@ func TestBuildNodeInstrumentationPlan(t *testing.T) {
 	})
 }
 
+func TestBuildNodeInstrumentationPlan_NoEntrypointMessage(t *testing.T) {
+	// Arrange: an unbuilt TypeScript service, whose start script points to a
+	// file that does not exist before the build.
+	dir := t.TempDir()
+	packageJSON := `{"name":"storefront-api","scripts":{"build":"tsc","start":"node dist/main.js"}}`
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(packageJSON), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "src"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "src", "main.ts"), []byte(""), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	var plan *NodeInstrumentationPlan
+	out := helpers.CaptureStdout(t, func() {
+		plan = buildNodeInstrumentationPlan(ScannedProject{Path: dir}, "http://127.0.0.1:4318")
+	})
+
+	// Assert
+	if plan != nil {
+		t.Fatalf("expected nil plan, got %#v", plan)
+	}
+	for _, want := range []string{
+		"No Node.js entrypoint found in " + dir + ".",
+		"Build the project or add one of these, then run dtwiz again.",
+		"https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/nodejs",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "unsupported runtime") {
+		t.Errorf("a project without an entrypoint must not be called an unsupported runtime:\n%s", out)
+	}
+}
+
 func TestDetectNodePlan_NoNodeOnPath(t *testing.T) {
 	t.Setenv("PATH", "")
 

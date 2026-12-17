@@ -64,25 +64,26 @@ After a confirmed run of `dtwiz setup`, `dtwiz install otel` or a standalone `dt
 - **GIVEN** `./reports` is a Python project with the entrypoint `app.py`
 - **AND** dtwiz cannot detect the framework instrumentation packages that the project needs
 - **WHEN** the user runs `dtwiz install otel-python --project ./reports --yes`, the application is launched and the post-install watch screen is drawn
-- **THEN** its footer shows `👉 Finish instrumenting your Python app` and `→ https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/python/python-auto`
+- **THEN** its footer shows `👉 Finish instrumenting your Python app` and `→ https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/python-auto`
 
 #### Scenario: Python project without an entrypoint
 
 - **GIVEN** `./reports` has a `requirements.txt` and none of the entrypoint files that dtwiz looks for
 - **WHEN** the user runs `dtwiz install otel --project ./reports --yes` and the collector starts
-- **THEN** the post-install watch footer shows `👉 Finish instrumenting your Python app` and `→ https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/python/python-auto`
+- **THEN** the post-install watch footer shows `👉 Finish instrumenting your Python app` and `→ https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/python-auto`
 
 #### Scenario: Node.js project without an entrypoint
 
-- **GIVEN** `./storefront` has a `package.json` with no recognizable entrypoint and no supported framework
-- **WHEN** the user runs `dtwiz install otel --project ./storefront --yes` and the collector starts
-- **THEN** the post-install watch footer shows `👉 Finish instrumenting your Node.js app` and `→ https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/nodejs`
+- **GIVEN** `./storefront` has a `package.json` whose `start` script runs `node dist/main.js`, `dist/main.js` does not exist, and the project is not a Next.js or Nuxt project
+- **WHEN** the user runs `dtwiz install otel --project ./storefront --yes`
+- **THEN** before the preview the run output says `No Node.js entrypoint found in ./storefront.`, lists what dtwiz looked for, and says `Build the project or add one of these, then run dtwiz again.`
+- **AND** after the collector starts, the post-install watch footer shows `👉 Finish instrumenting your Node.js app` and `→ https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/nodejs`
 
 #### Scenario: Java submodule without an entrypoint
 
 - **GIVEN** `./orders` is a Maven multi-module project with the submodules `api` and `batch`, and only `api` has a runnable entrypoint after the build
 - **WHEN** the user runs `dtwiz install otel-java --project ./orders --yes`, `api` is launched and `batch` is skipped
-- **THEN** the post-install watch footer shows `👉 Finish instrumenting your Java app` and `→ https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/java/java-auto`
+- **THEN** the post-install watch footer shows `👉 Finish instrumenting your Java app` and `→ https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/java-auto`
 
 #### Scenario: Fully instrumented Python project
 

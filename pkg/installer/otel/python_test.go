@@ -371,7 +371,7 @@ func TestPythonInstrumentationPlan_ExecuteFailsWithoutPythonForVenvCreation(t *t
 	}
 
 	output := helpers.CaptureStdout(t, func() {
-		_ = plan.Execute()
+		_, _ = plan.Execute()
 	})
 
 	checks := []string{"Creating virtualenv... failed.", "Python 3 interpreter not found"}
@@ -610,7 +610,7 @@ func TestInstallOtelPython_SkipReturnsInstallCancelled(t *testing.T) {
 	setTestStdin(t, "\n") // skip project selection
 
 	helpers.CaptureStdout(t, func() {
-		err := InstallOtelPython("https://tenant.live.dynatrace.com", "tok", "ptok", "", "", false)
+		_, err := InstallOtelPython("https://tenant.live.dynatrace.com", "tok", "ptok", "", "", false)
 		if !errors.Is(err, installer.ErrInstallCancelled) {
 			t.Errorf("expected installer.ErrInstallCancelled when skipping, got %v", err)
 		}

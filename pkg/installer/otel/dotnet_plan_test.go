@@ -398,7 +398,7 @@ func TestBuildDotnetInstrumentationPlan_ManualOutcomes(t *testing.T) {
 			plan := buildDotnetInstrumentationPlan(dotnetProject(dir), testCollectorEndpoint)
 			out := helpers.CaptureStdout(t, plan.PrintPlanSteps)
 			execOut := helpers.CaptureStdout(t, func() {
-				if err := plan.Execute(); err != nil {
+				if _, err := plan.Execute(); err != nil {
 					t.Errorf("Execute() error = %v, want nil for a manual outcome", err)
 				}
 			})
@@ -539,7 +539,7 @@ func TestDotnetPlanExecute_InstallsStopsBuildsThenLaunches(t *testing.T) {
 
 	// Act
 	var err error
-	out := captureAll(t, func() { err = plan.Execute() })
+	out := captureAll(t, func() { _, err = plan.Execute() })
 
 	// Assert
 	if err != nil {
@@ -571,7 +571,7 @@ func TestDotnetPlanExecute_InstallFailureStopsNothing(t *testing.T) {
 
 	// Act
 	var err error
-	captureAll(t, func() { err = plan.Execute() })
+	captureAll(t, func() { _, err = plan.Execute() })
 
 	// Assert
 	if err == nil {
@@ -590,7 +590,7 @@ func TestDotnetPlanExecute_ServicesNotRunningBeforeAreLaunchedToo(t *testing.T) 
 	plan.Project.RunningProcessIDs = nil
 
 	// Act
-	captureAll(t, func() { _ = plan.Execute() })
+	captureAll(t, func() { _, _ = plan.Execute() })
 
 	// Assert
 	got := strings.Join(ex.trace, " ")
@@ -606,7 +606,7 @@ func TestDotnetPlanExecute_UnsupportedServiceGetsReasonAndWalkthroughOnce(t *tes
 		&fakeDotnetInstaller{result: dotnet.Result{Dir: "/d", Version: "1.20.0"}})
 
 	// Act
-	out := captureAll(t, func() { _ = plan.Execute() })
+	out := captureAll(t, func() { _, _ = plan.Execute() })
 
 	// Assert
 	if strings.Contains(strings.Join(ex.trace, " "), "launch:Legacy") {
@@ -626,6 +626,107 @@ func TestDotnetPlanExecute_UnsupportedServiceGetsReasonAndWalkthroughOnce(t *tes
 	}
 }
 
+func TestDotnetPlanExecute_FollowUp(t *testing.T) {
+	dotnetFollowUp := installer.FollowUp{Title: "Finish instrumenting your .NET app", URL: "https://dt-url.net/otel-dotnet"}
+	tests := []struct {
+		name         string
+		files        map[string]string
+		installErr   error
+		failedLaunch string
+		wantFollowUp installer.FollowUp
+		wantErr      bool
+	}{
+		{
+			name:  "every service launched",
+			files: map[string]string{"Api/Api.csproj": dotNetWebNet10, "Web/Web.csproj": dotNetWebNet10},
+		},
+		{
+			name:         "one service launched, one skipped",
+			files:        map[string]string{"Api/Api.csproj": dotNetWebNet10, "Legacy/Legacy.csproj": dotNetExe48},
+			wantFollowUp: dotnetFollowUp,
+		},
+		{
+			name:       "install fails",
+			files:      map[string]string{"Api/Api.csproj": dotNetWebNet10, "Legacy/Legacy.csproj": dotNetExe48},
+			installErr: errors.New("no network"),
+			wantErr:    true,
+		},
+		{
+			name:         "no service started",
+			files:        map[string]string{"Api/Api.csproj": dotNetWebNet10, "Legacy/Legacy.csproj": dotNetExe48},
+			failedLaunch: "Api",
+			wantErr:      true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ex := stubDotnetExecution(t)
+			if tt.failedLaunch != "" {
+				ex.failed[tt.failedLaunch] = true
+			}
+			fake := &fakeDotnetInstaller{result: dotnet.Result{Dir: "/d", Version: "1.20.0"}, installErr: tt.installErr}
+			plan, _ := newExecutePlan(t, tt.files, fake)
+
+			// Act
+			var followUp installer.FollowUp
+			var err error
+			captureAll(t, func() { followUp, err = plan.Execute() })
+
+			// Assert
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Execute() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if followUp != tt.wantFollowUp {
+				t.Errorf("follow-up = %+v, want %+v", followUp, tt.wantFollowUp)
+			}
+		})
+	}
+}
+
+func TestDotnetPlanExecute_SkippedServiceShowsWalkthroughOnceInRunOutput(t *testing.T) {
+	// Arrange
+	stubDotnetExecution(t)
+	plan, _ := newExecutePlan(t, map[string]string{"Api/Api.csproj": dotNetWebNet10, "Legacy/Legacy.csproj": dotNetExe48},
+		&fakeDotnetInstaller{result: dotnet.Result{Dir: "/d", Version: "1.20.0"}})
+
+	// Act
+	var followUp installer.FollowUp
+	out := captureAll(t, func() { followUp, _ = plan.Execute() })
+
+	// Assert
+	if n := strings.Count(out, "For manual instrumentation follow:"); n != 1 {
+		t.Errorf("\"For manual instrumentation follow:\" shown %d times in the run output, want once:\n%s", n, out)
+	}
+	if followUp.URL != "https://dt-url.net/otel-dotnet" {
+		t.Errorf("follow-up URL = %q, want the .NET walkthrough for the watch footer", followUp.URL)
+	}
+}
+
+func TestDotnetPlanExecute_ManualPlanReturnsFollowUp(t *testing.T) {
+	// Arrange
+	ex := stubDotnetExecution(t)
+	fake := &fakeDotnetInstaller{}
+	plan, _ := newExecutePlan(t, map[string]string{"Legacy/Legacy.csproj": dotNetExe48}, fake)
+	want := installer.FollowUp{Title: "Finish instrumenting your .NET app", URL: "https://dt-url.net/otel-dotnet"}
+
+	// Act
+	var followUp installer.FollowUp
+	var err error
+	captureAll(t, func() { followUp, err = plan.Execute() })
+
+	// Assert
+	if err != nil {
+		t.Fatalf("manual outcome must succeed: %v", err)
+	}
+	if followUp != want {
+		t.Errorf("follow-up = %+v, want %+v", followUp, want)
+	}
+	if fake.installs != 0 || len(ex.trace) != 0 {
+		t.Errorf("a manual plan must install, build and launch nothing: installs=%d trace=%v", fake.installs, ex.trace)
+	}
+}
+
 func TestDotnetPlanExecute_OneServiceCrashesAtStartupStillSucceeds(t *testing.T) {
 	// Arrange
 	ex := stubDotnetExecution(t)
@@ -635,7 +736,7 @@ func TestDotnetPlanExecute_OneServiceCrashesAtStartupStillSucceeds(t *testing.T)
 
 	// Act
 	var err error
-	captureAll(t, func() { err = plan.Execute() })
+	captureAll(t, func() { _, err = plan.Execute() })
 
 	// Assert
 	if err != nil {
@@ -652,7 +753,7 @@ func TestDotnetPlanExecute_NoServiceStartedIsAFailure(t *testing.T) {
 
 	// Act
 	var err error
-	out := captureAll(t, func() { err = plan.Execute() })
+	out := captureAll(t, func() { _, err = plan.Execute() })
 
 	// Assert
 	var ife *installer.InstallFailedError
@@ -683,7 +784,7 @@ func TestDotnetPlanExecute_FailedBuildSkipsThatServiceOnly(t *testing.T) {
 
 	// Act
 	var err error
-	captureAll(t, func() { err = plan.Execute() })
+	captureAll(t, func() { _, err = plan.Execute() })
 
 	// Assert
 	got := strings.Join(ex.trace, " ")
@@ -702,7 +803,7 @@ func TestDotnetPlanExecute_WalkthroughIsAHyperlinkInCapableTerminals(t *testing.
 	plan := buildDotnetInstrumentationPlan(dotnetProject(dir), testCollectorEndpoint)
 
 	// Act
-	out := captureAll(t, func() { _ = plan.Execute() })
+	out := captureAll(t, func() { _, _ = plan.Execute() })
 
 	// Assert
 	if want := "\x1b]8;;https://dt-url.net/otel-dotnet\x1b\\Instrument your .NET app\x1b]8;;\x1b\\"; !strings.Contains(out, want) {
@@ -720,7 +821,7 @@ func TestDotnetPlanExecute_ReusedInstallation(t *testing.T) {
 		&fakeDotnetInstaller{result: dotnet.Result{Dir: "/d", Version: "1.20.0", Reused: true}})
 
 	// Act
-	out := captureAll(t, func() { _ = plan.Execute() })
+	out := captureAll(t, func() { _, _ = plan.Execute() })
 
 	// Assert
 	if !strings.Contains(out, "1.20.0 already installed") {
@@ -739,7 +840,7 @@ func TestDotnetPlanExecute_FailureNamesTheStage(t *testing.T) {
 
 	// Act
 	var err error
-	captureAll(t, func() { err = plan.Execute() })
+	captureAll(t, func() { _, err = plan.Execute() })
 
 	// Assert
 	var ie *dotnet.InstallError

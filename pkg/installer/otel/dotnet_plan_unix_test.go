@@ -29,7 +29,7 @@ func TestDotnetPlanExecute_InterruptedDuringBuildLaunchesNothing(t *testing.T) {
 
 	// Act
 	var err error
-	out := captureAll(t, func() { err = plan.Execute() })
+	out := captureAll(t, func() { _, err = plan.Execute() })
 
 	// Assert
 	if !errors.Is(err, context.Canceled) {

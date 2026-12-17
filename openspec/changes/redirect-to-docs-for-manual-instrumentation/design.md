@@ -114,11 +114,11 @@ var runtimeGuides = []Language{
     {name: "Go", slug: SlugGo},
     {name: ".NET", slug: SlugDotnet},
     // TODO: replace guideURL with the dt-url.net short link once it exists.
-    {name: "Python", slug: SlugPython, guideURL: "https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/python/python-auto"},
+    {name: "Python", slug: SlugPython, guideURL: "https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/python-auto"},
     // TODO: ...
-    {name: "Java", slug: SlugJava, guideURL: "https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/java/java-auto"},
+    {name: "Java", slug: SlugJava, guideURL: "https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/java-auto"},
     // TODO: ...
-    {name: "Node.js", slug: SlugNodejs, guideURL: "https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/nodejs"},
+    {name: "Node.js", slug: SlugNodejs, guideURL: "https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/nodejs"},
 }
 ```
 
@@ -146,11 +146,11 @@ User-facing strings:
  👉 Finish instrumenting your .NET app
     → https://dt-url.net/otel-dotnet
  👉 Finish instrumenting your Python app
-    → https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/python/python-auto
+    → https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/python-auto
  👉 Finish instrumenting your Java app
-    → https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/java/java-auto
+    → https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/java-auto
  👉 Finish instrumenting your Node.js app
-    → https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/nodejs
+    → https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/nodejs
 ```
 
 The title is correct for every degraded state: nothing, some or most of the services instrumented. The unsupported-language titles (`Instrument your <Language> app`, `Browse OTel instrumentation walkthroughs`) do not change.

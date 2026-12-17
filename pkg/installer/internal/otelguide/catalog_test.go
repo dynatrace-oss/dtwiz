@@ -1,7 +1,6 @@
 package otelguide_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/internal/otelguide"
@@ -29,32 +28,6 @@ func TestEntries_OrderAndKeys(t *testing.T) {
 	for i, entry := range entries {
 		if entry.Key() != want[i].key || entry.Slug() != want[i].slug {
 			t.Errorf("entry %d = (%q, %q), want (%q, %q)", i, entry.Key(), entry.Slug(), want[i].key, want[i].slug)
-		}
-	}
-}
-
-func TestEntries_LinksAreShortLinks(t *testing.T) {
-	// Arrange
-	entries := otelguide.Entries()
-
-	// Act
-	urls := make(map[string]string, len(entries))
-	for _, entry := range entries {
-		_, url := otelguide.FooterLine(entry)
-		urls[entry.Slug()] = url
-	}
-
-	// Assert
-	for slug, url := range urls {
-		want := "https://dt-url.net/otel-" + slug
-		if slug == "other" {
-			want = "https://dt-url.net/otel-walkthroughs"
-		}
-		if url != want {
-			t.Errorf("link of %q = %q, want %q", slug, url, want)
-		}
-		if strings.Contains(url, "docs.dynatrace.com") {
-			t.Errorf("link of %q is a direct docs URL: %q", slug, url)
 		}
 	}
 }
@@ -156,5 +129,43 @@ func TestBySlug_KnownAndUnknown(t *testing.T) {
 				t.Errorf("BySlug(%q) = %q", tt.slug, lang.Slug())
 			}
 		})
+	}
+}
+
+func TestCatalog_RuntimeGuidesAreNotOffered(t *testing.T) {
+	// Arrange
+	runtimeSlugs := map[string]bool{
+		otelguide.SlugGo: true, otelguide.SlugDotnet: true, otelguide.SlugPython: true,
+		otelguide.SlugJava: true, otelguide.SlugNodejs: true,
+	}
+	keys := "abcdefghijklmnopqrstuvwxyz"
+
+	// Act
+	var slugHits, keyHits, entryHits []string
+	for slug := range runtimeSlugs {
+		if _, found := otelguide.BySlug(slug); found {
+			slugHits = append(slugHits, slug)
+		}
+	}
+	for _, key := range keys {
+		if lang, ok := otelguide.ByKey(string(key)); ok && runtimeSlugs[lang.Slug()] {
+			keyHits = append(keyHits, string(key))
+		}
+	}
+	for _, entry := range otelguide.Entries() {
+		if runtimeSlugs[entry.Slug()] {
+			entryHits = append(entryHits, entry.Slug())
+		}
+	}
+
+	// Assert
+	if len(slugHits) > 0 {
+		t.Errorf("BySlug found the runtime guides %v", slugHits)
+	}
+	if len(keyHits) > 0 {
+		t.Errorf("ByKey returned a runtime guide for keys %v", keyHits)
+	}
+	if len(entryHits) > 0 {
+		t.Errorf("Entries() contains the runtime guides %v", entryHits)
 	}
 }

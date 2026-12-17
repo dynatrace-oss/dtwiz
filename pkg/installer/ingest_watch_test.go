@@ -1714,13 +1714,14 @@ func TestWatchIngest_NoExitOnData_KeepsPollingAfterData(t *testing.T) {
 	}
 }
 
-func TestRenderManualLangFooter_Language(t *testing.T) {
+func TestRenderFollowUpFooter_Language(t *testing.T) {
 	// Arrange
 	var buf strings.Builder
 	linkFn := func(_, label string) string { return label }
+	followUp := FollowUp{Title: "Instrument your Ruby app", URL: "https://dt-url.net/otel-ruby"}
 
 	// Act
-	renderManualLangFooter(&buf, "ruby", color.New(), linkFn)
+	renderFollowUpFooter(&buf, followUp, color.New(), linkFn)
 
 	// Assert
 	want := " 👉 Instrument your Ruby app\n    → https://dt-url.net/otel-ruby\n"
@@ -1729,45 +1730,56 @@ func TestRenderManualLangFooter_Language(t *testing.T) {
 	}
 }
 
-func TestRenderManualLangFooter_Other(t *testing.T) {
+func TestRenderFollowUpFooter_Runtime(t *testing.T) {
 	// Arrange
 	var buf strings.Builder
 	linkFn := func(_, label string) string { return label }
+	followUp := FollowUp{Title: "Finish instrumenting your Go app", URL: "https://dt-url.net/otel-go"}
 
 	// Act
-	renderManualLangFooter(&buf, "other", color.New(), linkFn)
+	renderFollowUpFooter(&buf, followUp, color.New(), linkFn)
 
 	// Assert
-	want := " 👉 Browse OTel instrumentation walkthroughs\n    → https://dt-url.net/otel-walkthroughs\n"
+	want := " 👉 Finish instrumenting your Go app\n    → https://dt-url.net/otel-go\n"
 	if buf.String() != want {
 		t.Errorf("footer = %q, want %q", buf.String(), want)
 	}
 }
 
-func TestRenderManualLangFooter_Empty(t *testing.T) {
+func TestRenderFollowUpFooter_Zero(t *testing.T) {
 	// Arrange
 	var buf strings.Builder
 	linkFn := func(_, label string) string { return label }
 
 	// Act
-	renderManualLangFooter(&buf, "", color.New(), linkFn)
+	renderFollowUpFooter(&buf, FollowUp{}, color.New(), linkFn)
 
 	// Assert
 	if buf.Len() != 0 {
-		t.Errorf("footer without a selected language = %q, want empty", buf.String())
+		t.Errorf("footer without a follow-up = %q, want empty", buf.String())
 	}
 }
 
-func TestRenderManualLangFooter_UnknownSlug(t *testing.T) {
+func TestWatchIngest_FollowUpBeforeQuickStart(t *testing.T) {
 	// Arrange
-	var buf strings.Builder
-	linkFn := func(_, label string) string { return label }
+	shortenWatchTimings(t, 10*time.Millisecond, time.Minute)
+	server, _ := newWatchLoopServer(t, 1)
+	followUp := FollowUp{Title: "Finish instrumenting your .NET app", URL: "https://dt-url.net/otel-dotnet"}
 
 	// Act
-	renderManualLangFooter(&buf, "go", color.New(), linkFn)
+	out := captureStdout(t, func() {
+		watchIngest(watchOptions{envURL: server.URL, platformToken: "dt0s16.token", from: "now()-1h", exitOnData: true, followUp: followUp})
+	})
 
 	// Assert
-	if buf.Len() != 0 {
-		t.Errorf("footer for an unknown slug = %q, want empty", buf.String())
+	frame := lastWatchFrame(out)
+	titleAt := strings.Index(frame, "Finish instrumenting your .NET app")
+	linkAt := strings.Index(frame, "https://dt-url.net/otel-dotnet")
+	quickStartAt := strings.Index(frame, "Dynatrace QuickStart")
+	if titleAt < 0 || linkAt < 0 || quickStartAt < 0 {
+		t.Fatalf("final frame is missing the follow-up or the QuickStart line: %q", frame)
+	}
+	if titleAt > linkAt || linkAt > quickStartAt {
+		t.Errorf("follow-up lines must come before the QuickStart line: %q", frame)
 	}
 }

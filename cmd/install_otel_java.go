@@ -1,14 +1,15 @@
 package cmd
 
 import (
-	"errors"
-
 	"github.com/spf13/cobra"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 	"github.com/dynatrace-oss/dtwiz/pkg/selfmonitoring"
 )
+
+// installOtelJavaFn is overridable in tests.
+var installOtelJavaFn = otel.InstallOtelJava
 
 var otelJavaServiceName string
 var installOtelJavaCmd = &cobra.Command{
@@ -27,18 +28,8 @@ var installOtelJavaCmd = &cobra.Command{
 			return err
 		}
 		installer.ResetInstallTelemetry()
-		installErr := otel.InstallOtelJava(envURL, classicTok, otelJavaServiceName, otelProject, installDryRun)
-		fireInstallEvents(cmd, installErr)
-		if installErr != nil {
-			if errors.Is(installErr, installer.ErrInstallCancelled) {
-				return nil
-			}
-			return installErr
-		}
-		if !installDryRun {
-			installer.WatchIngestWithEvent(envURL, platformTok, StartTime.UTC().Format(installer.IngestTimeFormat), buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
-		}
-		return nil
+		followUp, installErr := installOtelJavaFn(envURL, classicTok, otelJavaServiceName, otelProject, installDryRun)
+		return finishStandaloneOtelInstall(cmd, envURL, platformTok, followUp, installErr)
 	},
 }
 

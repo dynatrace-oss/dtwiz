@@ -275,7 +275,9 @@ func applyAndValidateGrailRoutes(grailC grailRouteClient, grailPlans []grailSign
 type InstrumentationPlan interface {
 	Runtime() string
 	PrintPlanSteps()
-	Execute() error
+	// Execute runs the plan. The follow-up is not zero when the run leaves
+	// steps for the user; it is zero whenever the error is not nil.
+	Execute() (installer.FollowUp, error)
 }
 
 type runtimeInfo struct {
@@ -491,6 +493,24 @@ func createRuntimePlan(proj detectedProject, httpPort int, token, envURL, platfo
 
 var createRuntimePlanFn = createRuntimePlan
 
+// runtimeFollowUpSlugs maps the runtimes whose plan builders return nil for a
+// project without an entrypoint to the slug of their guide.
+var runtimeFollowUpSlugs = map[string]string{
+	"Python":  otelguide.SlugPython,
+	"Node.js": otelguide.SlugNodejs,
+}
+
+// missingPlanFollowUp returns the follow-up for a selected project that got
+// no plan, so that the watch footer repeats the guide of its runtime. It is
+// zero for runtimes that are not in runtimeFollowUpSlugs.
+func missingPlanFollowUp(runtimeName string) installer.FollowUp {
+	slug, ok := runtimeFollowUpSlugs[runtimeName]
+	if !ok {
+		return installer.FollowUp{}
+	}
+	return otelguide.RuntimeFollowUp(slug)
+}
+
 // inferRuntimeFromPath returns "Java", "Node.js", "Python", "Go", ".NET", or "" based on which
 // marker files or directories are present directly inside path.
 func inferRuntimeFromPath(path string) string {
@@ -523,20 +543,22 @@ func inferRuntimeFromPath(path string) string {
 }
 
 // InstallOtelCollector installs the OTel Collector with interactive project selection.
-// Returns the guide slug of the manually-selected language (e.g. "php") when
-// the user chose a language that requires manual instrumentation; empty otherwise.
-func InstallOtelCollector(envURL, token, platformToken string, dryRun bool) (string, error) {
+// It returns the follow-up that the post-install watch footer shows, as
+// InstallOtelCollectorWithProject does.
+func InstallOtelCollector(envURL, token, platformToken string, dryRun bool) (installer.FollowUp, error) {
 	return InstallOtelCollectorWithProject(envURL, token, platformToken, "", dryRun)
 }
 
 // InstallOtelCollectorWithProject installs the OTel Collector, optionally with
 // auto-instrumentation for a pre-selected project path.
-// Returns the guide slug of the manually-selected language when the user chose one.
+// It returns the follow-up that the post-install watch footer shows: the guide of
+// the language when the user selected one that requires manual instrumentation,
+// or the follow-up of the instrumentation plan; zero otherwise.
 // When projectPath holds no project of an auto-instrumented runtime but the marker
 // of a language dtwiz cannot instrument, it installs the collector only and returns
-// that language's guide slug. When projectPath holds no known marker at all, it
+// that language's follow-up. When projectPath holds no known marker at all, it
 // returns the error "no project found in <projectPath>" before printing anything.
-func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath string, dryRun bool) (string, error) {
+func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath string, dryRun bool) (installer.FollowUp, error) {
 	// For --project, find the runtime, or else a language dtwiz cannot
 	// instrument, before anything is printed.
 	var rt string
@@ -544,14 +566,14 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 	var guideMarker string
 	if projectPath != "" {
 		if _, err := os.Stat(projectPath); err != nil {
-			return "", fmt.Errorf("project path not found: %s", projectPath)
+			return installer.FollowUp{}, fmt.Errorf("project path not found: %s", projectPath)
 		}
 		rt = inferRuntimeFromPath(projectPath)
 		if rt == "" {
 			var found bool
 			guide, guideMarker, found = otelguide.DetectInDir(projectPath)
 			if !found {
-				return "", fmt.Errorf("no project found in %s", projectPath)
+				return installer.FollowUp{}, fmt.Errorf("no project found in %s", projectPath)
 			}
 		}
 	}
@@ -581,12 +603,12 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 
 	cp, err := prepareCollectorPlan(envURL, token)
 	if err != nil {
-		return "", err
+		return installer.FollowUp{}, err
 	}
 
 	var plan InstrumentationPlan
 	var planProj detectedProject
-	var manualLang string
+	var followUp installer.FollowUp
 	switch {
 	case projectPath != "" && rt == "":
 		// A language dtwiz cannot instrument: show its guide and install the
@@ -594,7 +616,7 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 		logger.Debug("unsupported language detected", "path", projectPath, "language", guide.Slug(), "marker", guideMarker)
 		otelguide.PrintDetected(os.Stdout, guide, projectPath, guideMarker)
 		fmt.Println()
-		manualLang = guide.Slug()
+		followUp = guide.FollowUp()
 	case projectPath != "":
 		projects := []ScannedProject{{Path: projectPath}}
 		switch rt {
@@ -612,10 +634,13 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 		proj := detectedProject{ScannedProject: projects[0], Runtime: rt}
 		plan = createRuntimePlanFn(proj, cp.httpPort, token, envURL, platformToken)
 		planProj = proj
+		if plan == nil {
+			followUp = missingPlanFollowUp(rt)
+		}
 	default:
 		roots, err := selectScanRoots()
 		if err != nil {
-			return "", err
+			return installer.FollowUp{}, err
 		}
 		logger.Debug("scanning for projects", "roots", roots)
 		projects := detectAllProjects(runtimes, roots)
@@ -632,8 +657,8 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 				break
 			}
 			if lang != "" {
-				manualLang = lang
 				if guide, found := otelguide.BySlug(lang); found {
+					followUp = guide.FollowUp()
 					fmt.Println()
 					otelguide.PrintSelected(os.Stdout, guide)
 				}
@@ -647,6 +672,7 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 			// Project can't be auto-instrumented; ask if the user wants to try another.
 			again, err := installer.ConfirmQuestion("  Select another project?")
 			if err != nil || !again {
+				followUp = missingPlanFollowUp(selected.Runtime)
 				break
 			}
 			display.PrintSectionDivider()
@@ -729,16 +755,16 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 
 	if dryRun {
 		display.PrintStatusLine("dry-run", "no changes made", display.ColorMuted)
-		return "", nil
+		return installer.FollowUp{}, nil
 	}
 
 	ok, err := installer.ConfirmProceed("  Proceed with installation?")
 	if err != nil {
-		return "", fmt.Errorf("reading confirmation: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("reading confirmation: %w", err)
 	}
 	if !ok {
 		fmt.Println("  Installation cancelled.")
-		return "", installer.ErrInstallCancelled
+		return installer.FollowUp{}, installer.ErrInstallCancelled
 	}
 	fmt.Println()
 
@@ -749,7 +775,7 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 	applyOTLPMetricDimensions(context.Background(), prereqs.otlpDimensionsClient, prereqs.otlpDimensionsPlan)
 
 	if err := executeCollectorPlanFn(cp, envURL, platformToken, plan != nil); err != nil {
-		return "", err
+		return installer.FollowUp{}, err
 	}
 
 	if plan != nil {
@@ -759,10 +785,12 @@ func InstallOtelCollectorWithProject(envURL, token, platformToken, projectPath s
 		// port, so without this the app would be configured with the wrong endpoint.
 		plan = createRuntimePlanFn(planProj, cp.httpPort, token, envURL, platformToken)
 		fmt.Printf("\n  ── %s auto-instrumentation ──\n\n", plan.Runtime())
-		if err := plan.Execute(); err != nil {
-			return "", err
+		planFollowUp, err := plan.Execute()
+		if err != nil {
+			return installer.FollowUp{}, err
 		}
+		followUp = planFollowUp
 	}
 
-	return manualLang, nil
+	return followUp, nil
 }

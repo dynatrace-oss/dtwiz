@@ -25,8 +25,8 @@ var installOtelGoCmd = &cobra.Command{
 			return err
 		}
 		installer.ResetInstallTelemetry()
-		installErr := otel.InstallOtelGo(envURL, classicTok, platformTok, otelGoServiceName, otelProject, installDryRun)
-		return finishStandaloneOtelInstall(cmd, envURL, platformTok, installErr)
+		followUp, installErr := otel.InstallOtelGo(envURL, classicTok, platformTok, otelGoServiceName, otelProject, installDryRun)
+		return finishStandaloneOtelInstall(cmd, envURL, platformTok, followUp, installErr)
 	},
 }
 

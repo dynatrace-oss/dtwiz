@@ -99,29 +99,3 @@ func TestPrintDetected_Rust(t *testing.T) {
 		t.Errorf("PrintDetected(Rust) =\n%q\nwant\n%q", buf.String(), want)
 	}
 }
-
-func TestFooterLine_LanguageAndOther(t *testing.T) {
-	tests := []struct {
-		key       string
-		wantTitle string
-		wantURL   string
-	}{
-		{key: "r", wantTitle: "Instrument your Ruby app", wantURL: "https://dt-url.net/otel-ruby"},
-		{key: "o", wantTitle: "Browse OTel instrumentation walkthroughs", wantURL: "https://dt-url.net/otel-walkthroughs"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.key, func(t *testing.T) {
-			// Arrange
-			lang := mustByKey(t, tt.key)
-
-			// Act
-			title, url := otelguide.FooterLine(lang)
-
-			// Assert
-			if title != tt.wantTitle || url != tt.wantURL {
-				t.Errorf("FooterLine = (%q, %q), want (%q, %q)", title, url, tt.wantTitle, tt.wantURL)
-			}
-		})
-	}
-}
