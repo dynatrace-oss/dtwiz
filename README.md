@@ -17,6 +17,7 @@
   - [Windows (PowerShell)](#windows-powershell)
 - [Prerequisites](#prerequisites)
   - [Platform token scopes](#platform-token-scopes)
+  - [Log in with your browser (experimental)](#log-in-with-your-browser-experimental)
 - [Installation](#installation)
   - [Install channels](#install-channels)
 - [Supported versions](#supported-versions)
@@ -94,6 +95,24 @@ If you create the token manually, grant the following scopes. This list is a pra
 | **Storage (Grail)** | `storage:buckets:read`, `storage:entities:read`, `storage:events:read`, `storage:events:write`, `storage:files:write`, `storage:logs:read`, `storage:logs:write`, `storage:metrics:read`, `storage:metrics:write`, `storage:smartscape:read`, `storage:spans:read`, `storage:system:read` |
 
 Tenant admins can also consult the **DtWiz Ingestion User** policy, which is provisioned by default on customer tenants. It captures the scopes and Grail schemas the `dtwiz` user needs and serves as a reference for what to grant.
+
+### Log in with your browser (experimental)
+
+Instead of creating a platform token, you can log in through the browser. This is behind the `oauth-login` feature flag (`--oauth-login` or `DTWIZ_OAUTH_LOGIN=true`).
+
+```bash
+export DTWIZ_OAUTH_LOGIN=true
+dtwiz auth login --environment https://<your-tenant>.apps.dynatrace.com
+dtwiz status
+```
+
+After login, `dtwiz` creates its own platform token, as the QuickStart app does: a service user named `dtwiz-service-user (<your email>)` with the **DtWiz Ingestion User** policy, and a token with the scopes above. Later commands use that token when you don't pass one.
+
+- **Permissions.** Your user needs `iam:service-users:create`, `iam:service-users:use` and `iam:bindings:write` from an account policy. Without them, `dtwiz` names the missing permissions; use a QuickStart token instead.
+- **Credential order.** `--platform-token`, then `DT_PLATFORM_TOKEN`, then the token from `dtwiz auth login`. Without `--environment` or `DT_ENVIRONMENT`, `dtwiz` uses dtctl's current context when it is logged in to that environment. It never writes dtctl's config.
+- **Storage.** The session and the token are kept in `dtwiz`'s config directory, with the secrets in the OS keyring. Where there is no keyring (containers, CI runners), set `DTWIZ_TOKEN_STORAGE=file` to keep them in files only you can read.
+- **`dtwiz auth status`** lists the environments you are logged in to. `dtwiz status` shows which credential is in use. Neither prints a token.
+- **`dtwiz auth logout`** removes the session and the token from this machine. Configs `dtwiz` already wrote keep working; to revoke their token, delete the service user's platform tokens in **Identity & access management**, then the service user. Logging in again reuses the same service user.
 
 ## Installation
 
@@ -290,4 +309,4 @@ dtwiz/
     └── installer/    # Shared utilities + per-method stubs
 ```
 
-Credentials are read from the `DT_ENVIRONMENT` and `DT_PLATFORM_TOKEN` environment variables (or the `--environment` / `--platform-token` flags); a legacy Classic API access token is supplied only via the explicit `--access-token` flag. `dtwiz` never stores tokens itself.
+Credentials are read from the `DT_ENVIRONMENT` and `DT_PLATFORM_TOKEN` environment variables (or the `--environment` / `--platform-token` flags); a legacy Classic API access token is supplied only via the explicit `--access-token` flag. `dtwiz` doesn't store tokens itself, unless you use the experimental [browser login](#log-in-with-your-browser-experimental), which adds dtwiz's own token as the last source.
