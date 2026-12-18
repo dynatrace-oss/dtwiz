@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `oauth-login` feature flag (`--oauth-login` or `DTWIZ_OAUTH_LOGIN=true`, off by default) gating `dtwiz auth login`, `auth logout` and `auth status`: a browser login with dtwiz's own OAuth client. The session is kept in dtwiz's config, with the refresh token in the OS keyring, or in a file only the user can read with `DTWIZ_TOKEN_STORAGE=file`. dtctl's config is read only to suggest the environment.
 - With the `oauth-login` flag, `dtwiz auth login` also creates dtwiz's platform token, as the QuickStart app does: a service user with the DtWiz Ingestion User policy and a token with the README's scope list, stored next to the session. Commands don't use it yet.
 - `dtwiz install otel-go` and `dtwiz install otel-dotnet` instrument a Go or .NET project against the existing OTel Collector, without installing or restarting it. Like the other `otel-<language>` commands they accept `--project`, `--service-name`, `--dry-run` and `--yes`.
+- `dtwiz analyze projects` lists the projects `dtwiz install otel` can instrument, without credentials and without prompting, so scripts and AI agents no longer have to start `setup` or `install otel` and abort at the selection. It scans the working directory (or `--dir <path>`) only, `--runtime java,go` limits the listing to the given runtimes (`python`, `java`, `nodejs`, `go`, `dotnet`; exact match), and projects whose toolchain is missing are listed with the reason. `--json` prints one document with the scanned root, runtime availability and, per project, its status and the `install_command` that installs exactly that project.
+- `dtwiz install otel --project <path> --runtime <id>` selects the runtime of the project directory instead of inferring it, for directories that hold projects of more than one runtime. `--runtime` requires `--project` and fails when the directory has no markers for that runtime.
 
 ### Fixed
 
@@ -21,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The project prompt of `dtwiz install otel` and `dtwiz setup` lists C++, Elixir, Erlang, PHP, Ruby and Rust with the link to each instrumentation guide, and states that dtwiz cannot instrument these languages automatically. Selecting one prints the guide link right away, so it is shown in dry runs and cancelled installs too.
 - **Breaking:** `dtwiz install otel --project <path>` on a PHP, Ruby, Rust, Elixir or Erlang project prints the language's instrumentation guide and installs the OTel Collector without instrumentation, exiting with code 0. It used to fail with `could not detect runtime from project path` and exit code 1. A directory with no known project now fails with `no project found in <path>`.
+- `dtwiz install otel`: the progress notice shown while scanning very large directory trees is now written to stderr.
 
 ## [1.18.1] - 2026-12-10
 
