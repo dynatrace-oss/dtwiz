@@ -4,7 +4,7 @@
 
 ### Requirement: Walkthrough link for manual steps
 
-The manual-steps outcome SHALL show "Instrument your .NET app" as a link to the Dynatrace .NET walkthrough, introduced by "For manual instrumentation follow:", after the reason of a manual plan and after the services that are not instrumented automatically. It SHALL NOT be shown when every service was launched. Where the terminal cannot show links, the address SHALL be shown below the text. The link SHALL be shown once in the run output, and the post-install watch footer SHALL repeat the walkthrough address.
+The manual-steps outcome SHALL show "Instrument your .NET app" as a link to the Dynatrace .NET walkthrough, introduced by "For manual instrumentation follow:", after the reason of a manual plan and after the services that are not instrumented automatically. It SHALL NOT be shown when every service was launched. Where the terminal cannot show links, the address SHALL be shown below the text. The link SHALL be shown once in the run output and repeated in the watch footer.
 
 #### Scenario: After services that are not instrumented automatically
 

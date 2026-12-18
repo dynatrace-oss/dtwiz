@@ -302,7 +302,7 @@ After launching, the system SHALL wait a short settling time and report each sta
 
 ### Requirement: Outcome after launch
 
-When at least one service was launched, the outcome SHALL NOT say that automatic launch is not available. Manual steps (see `dotnet-instrumentation-plan` "Manual steps content") SHALL be shown once, only for services not instrumented automatically. After the services started, the command SHALL tell the user to send requests to them and SHALL finish with the ingest watch.
+When at least one service was launched, the outcome SHALL NOT say that automatic launch is not available. Manual steps (see `dotnet-instrumentation-plan` "Manual steps content") SHALL be shown once in the run output, only for services not instrumented automatically. After the services started, the command SHALL tell the user to send requests to them and SHALL finish with the ingest watch.
 
 #### Scenario: Everything instrumented
 
@@ -316,7 +316,8 @@ When at least one service was launched, the outcome SHALL NOT say that automatic
 - **GIVEN** one service was launched and another was skipped as not supported
 - **WHEN** the command ends
 - **THEN** the skipped service is named with its reason
-- **AND** the walkthrough link is shown once, for that service
+- **AND** the walkthrough link is shown once in the run output, for that service
+- **AND** the ingest watch runs and its footer shows `→ https://dt-url.net/otel-dotnet`
 
 #### Scenario: Dry run
 
