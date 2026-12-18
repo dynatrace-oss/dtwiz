@@ -27,7 +27,7 @@ Current state that shapes the approach:
 - Reusing the new text renderer for the numbered selection list of `install otel`.
 - Process matching for Go projects during a scan (today Go PIDs are matched only on the `--project` path; the inventory reports what the scan reports).
 - A `--running` filter, runtime aliases, or multiple `--dir` roots.
-- Changing `install otel-python`, `install otel-node`, or `install otel-java`. With `install otel --project <path> --runtime <id>` covering the same ground, these subcommands are expected to be removed in a separate change, so this change does not specify or align them. The `project-flag` spec is therefore only modified where `--runtime` contradicts it (runtime inference on `install otel`); its known gaps for these subcommands (Node.js and Java are not mentioned, and their missing-path error messages differ from the specified one) are left for the removal change. Before they can be removed, `install otel` needs an equivalent of their `--service-name` flag, or a decision that it is not needed.
+- Changing the per-runtime commands `install otel-python`, `install otel-node`, `install otel-java`, `install otel-go` and `install otel-dotnet`. With `install otel --project <path> --runtime <id>` covering the same ground, these subcommands are expected to be removed in a separate change, so this change does not specify or align them. The `project-flag` spec is therefore only modified where `--runtime` contradicts it (runtime inference on `install otel`); its known gaps for these subcommands (only `otel-python` is named, and the missing-path error messages of the others differ from the specified one) are left for the removal change. Before they can be removed, `install otel` needs an equivalent of their `--service-name` flag, or a decision that it is not needed.
 
 ## Decisions
 
@@ -103,7 +103,7 @@ The binary check inside `detectAllProjects` is extracted into `checkRuntimeAvail
 
 ### D4: Bundled examples root moves to root selection
 
-`scanProjectDirs` stops appending `~/.dtwiz/examples/`. `selectScanRoots()` appends it (when it exists) to whatever roots it returns, in every branch. `defaultScanRoots()`, used by the per-runtime commands (`otel-python`, `otel-node`, `otel-java`) and process correlation, appends it too, so those flows keep seeing the demo app as before. Because deduplication of matched directories happens inside a single `scanProjectDirs` call across all its roots, the "no duplicate when cwd is under examples" behavior is preserved. `DetectProjects` passes only its own root, so it gets no examples. *Alternative:* a boolean parameter on `scanProjectDirs` and all five detectors; rejected as it threads a flag through every signature for one caller difference.
+`scanProjectDirs` stops appending `~/.dtwiz/examples/`. `selectScanRoots()` appends it (when it exists) to whatever roots it returns, in every branch. `defaultScanRoots()`, used by the per-runtime commands (`otel-python`, `otel-node`, `otel-java`, `otel-go`, `otel-dotnet`) and process correlation, appends it too, so those flows keep seeing the demo app as before. Because deduplication of matched directories happens inside a single `scanProjectDirs` call across all its roots, the "no duplicate when cwd is under examples" behavior is preserved. `DetectProjects` passes only its own root, so it gets no examples. *Alternative:* a boolean parameter on `scanProjectDirs` and all five detectors; rejected as it threads a flag through every signature for one caller difference.
 
 ### D5: Validation errors
 
@@ -118,7 +118,7 @@ Cobra prints returned errors to stderr and `cmd.Execute()` exits 1, which yields
 
 ### D6: `install otel --runtime`
 
-- `cmd/install.go` adds `--runtime` to `installOtelCmd` only (not `otel-python`/`otel-node`/`otel-java`, whose runtime is implied).
+- `cmd/install_otel.go` adds `--runtime` to `installOtelCmd` only (not to `otel-python`, `otel-node`, `otel-java`, `otel-go` or `otel-dotnet`, whose runtime is implied).
 - Before `getDtEnvironment()`, `cmd` calls `otel.ResolveProjectRuntime(projectPath, runtimeFlag) (RuntimeID, error)`, which rejects `--runtime` without `--project`, parses the value, and checks `hasRuntimeMarkers(path, id)`.
 - `hasRuntimeMarkers` reuses the per-runtime marker lists that `inferRuntimeFromPath` already checks; `inferRuntimeFromPath` is rewritten as "first runtime in inference order whose markers are present", so both share one marker definition.
 - `InstallOtelCollectorWithProjectRuntime` takes the runtime; when non-empty it replaces `inferRuntimeFromPath(projectPath)`. The existing `InstallOtelCollectorWithProject` delegates to it with an empty runtime, so its callers (`setup` via `InstallOtelCollector`, `install demo`, tests) stay unchanged.
