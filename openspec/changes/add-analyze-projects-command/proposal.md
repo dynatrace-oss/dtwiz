@@ -35,7 +35,7 @@ No breaking changes.
 
 ## Impact
 
-- **Code**: `cmd/analyze.go` (persistent `--json`, subcommand registration), new `cmd/analyze_projects.go`, `cmd/install.go` (`--runtime` on `install otel`); `pkg/installer/otel` gains an exported inventory API (query, runtime identifiers, plain-Go result) and the scan gains an opt-out for the bundled examples root; a new presentation package renders the inventory as text or JSON.
+- **Code**: `cmd/analyze.go` (persistent `--json`, subcommand registration), new `cmd/analyze_projects.go`, `cmd/install_otel.go` (`--runtime` on `install otel`); `pkg/installer/otel` gains an exported inventory API (query, runtime identifiers, plain-Go result) and the scan gains an opt-out for the bundled examples root; a new presentation package renders the inventory as text or JSON.
 - **Project status**: projects of every runtime are reported as `instrumentable` when the runtime's toolchain is usable. The `manual_steps` status stays defined for runtimes whose install ends in manual steps; no runtime uses it today.
 - **Self-monitoring**: `analyze projects` reports as `command=analyze`, `method=projects` with the existing event mapping; no new event types.
 - **Docs**: README command table and JSON section, `AGENTS.md` CLI list and conventions (a parent command that is also runnable).
