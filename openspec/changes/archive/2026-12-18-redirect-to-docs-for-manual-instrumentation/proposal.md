@@ -23,6 +23,7 @@ The root cause: `InstrumentationPlan.Execute()` returns only an error, so a plan
 - The call to action has one fixed title per runtime. The service names and reasons stay in the run output before the watch.
 - A selected unsupported language uses the same footer path. Its footer text and link do not change.
 - The inline manual steps and the inline Go client-only line stay as they are.
+- A Node.js project without an entrypoint is reported as `No Node.js entrypoint found in <path>.`, with what dtwiz looked for and what to do. The old text called it an unsupported runtime, although dtwiz does not detect other JavaScript runtimes.
 - Exit codes do not change. When a run ends with an error (for example every Go service fails to build, or a Java build tool is missing), no watch starts, and the inline output stays visible.
 - `install otel-python` and `install otel-java` end in the same shared tail as the other standalone commands, so their watch can show the follow-up.
 - No breaking changes.

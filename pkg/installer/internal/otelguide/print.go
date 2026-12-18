@@ -34,12 +34,3 @@ func PrintDetected(w io.Writer, lang Language, dir, marker string) {
 	fmt.Fprintf(w, "  %s project detected in %s (%s).\n", lang.name, dir, marker)
 	PrintSelected(w, lang)
 }
-
-// FooterLine returns the title and the guide link that the post-install watch
-// footer shows for an entry.
-func FooterLine(lang Language) (title, url string) {
-	if lang.isOther() {
-		return "Browse OTel instrumentation walkthroughs", lang.url()
-	}
-	return fmt.Sprintf("Instrument your %s app", lang.name), lang.url()
-}

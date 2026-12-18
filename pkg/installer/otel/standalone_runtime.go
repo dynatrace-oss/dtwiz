@@ -41,23 +41,26 @@ var dotnetStandaloneRuntime = standaloneRuntime{
 var promptProjectSelectionFn = promptProjectSelection
 
 // InstallOtelGo instruments a Go project against the existing OTel Collector.
-func InstallOtelGo(envURL, token, platformToken, serviceName, projectPath string, dryRun bool) error {
+// It returns the follow-up of the plan for the post-install watch footer.
+func InstallOtelGo(envURL, token, platformToken, serviceName, projectPath string, dryRun bool) (installer.FollowUp, error) {
 	return installStandaloneRuntime(goStandaloneRuntime, envURL, token, platformToken, serviceName, projectPath, dryRun)
 }
 
 // InstallOtelDotnet instruments a .NET project against the existing OTel Collector.
-func InstallOtelDotnet(envURL, token, platformToken, serviceName, projectPath string, dryRun bool) error {
+// It returns the follow-up of the plan for the post-install watch footer.
+func InstallOtelDotnet(envURL, token, platformToken, serviceName, projectPath string, dryRun bool) (installer.FollowUp, error) {
 	return installStandaloneRuntime(dotnetStandaloneRuntime, envURL, token, platformToken, serviceName, projectPath, dryRun)
 }
 
 // installStandaloneRuntime instruments one project of a single runtime against
 // the existing collector. It never installs, replaces or stops a collector: the
 // endpoint comes from the existing collector config (default port 4318) and a
-// warning is printed afterwards when nothing listens there.
-func installStandaloneRuntime(rt standaloneRuntime, envURL, token, platformToken, serviceName, projectPath string, dryRun bool) error {
+// warning is printed afterwards when nothing listens there. It returns the
+// follow-up of the plan, which is zero after a dry run, a decline or an error.
+func installStandaloneRuntime(rt standaloneRuntime, envURL, token, platformToken, serviceName, projectPath string, dryRun bool) (installer.FollowUp, error) {
 	proj, err := resolveStandaloneProject(rt, projectPath)
 	if err != nil {
-		return err
+		return installer.FollowUp{}, err
 	}
 
 	port := otlpHTTPPortFromConfig(findExistingCollectorConfig())
@@ -66,7 +69,7 @@ func installStandaloneRuntime(rt standaloneRuntime, envURL, token, platformToken
 
 	plan := createRuntimePlanFn(proj, port, token, envURL, platformToken)
 	if plan == nil {
-		return fmt.Errorf("no %s service found to instrument in %s", rt.name, proj.Path)
+		return installer.FollowUp{}, fmt.Errorf("no %s service found to instrument in %s", rt.name, proj.Path)
 	}
 	recordServiceName(plan, serviceName)
 
@@ -77,24 +80,25 @@ func installStandaloneRuntime(rt standaloneRuntime, envURL, token, platformToken
 
 	if dryRun {
 		display.PrintStatusLine("dry-run", "no changes made", display.ColorMuted)
-		return nil
+		return installer.FollowUp{}, nil
 	}
 
 	ok, err := installer.ConfirmProceed("  Proceed with installation?")
 	if err != nil {
-		return fmt.Errorf("reading confirmation: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("reading confirmation: %w", err)
 	}
 	if !ok {
 		fmt.Println("  Installation cancelled.")
-		return installer.ErrInstallCancelled
+		return installer.FollowUp{}, installer.ErrInstallCancelled
 	}
 	fmt.Println()
 
-	if err := plan.Execute(); err != nil {
-		return err
+	followUp, err := plan.Execute()
+	if err != nil {
+		return installer.FollowUp{}, err
 	}
 	warnIfCollectorUnreachable(collectorEndpoint)
-	return nil
+	return followUp, nil
 }
 
 // resolveStandaloneProject returns the project to instrument: the one at

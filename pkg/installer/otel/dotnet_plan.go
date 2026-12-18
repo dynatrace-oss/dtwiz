@@ -14,6 +14,7 @@ import (
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/internal/otelguide"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/dotnet"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/environment"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
@@ -21,9 +22,6 @@ import (
 
 // dotnetAutoLogDirVar names the directory the instrumentation writes its logs to.
 const dotnetAutoLogDirVar = "OTEL_DOTNET_AUTO_LOG_DIRECTORY"
-
-// dotNetWalkthrough is the Dynatrace walkthrough for instrumenting a .NET application.
-const dotNetWalkthrough = "https://dt-url.net/otel-dotnet"
 
 // dotnetInstaller installs the upstream instrumentation; *dotnet.Installer
 // implements it and tests replace it.
@@ -334,11 +332,12 @@ var dotnetSummaryFn = PrintProcessSummary
 
 // Execute installs (or reuses) the instrumentation, stops the project's running
 // processes, builds the services that need it and launches every instrumented
-// service with the instrumentation active. A manual plan is not an error.
-func (p *DotnetInstrumentationPlan) Execute() error {
+// service with the instrumentation active. A manual plan is not an error. The
+// .NET follow-up is returned when part of the project is left to the user.
+func (p *DotnetInstrumentationPlan) Execute() (installer.FollowUp, error) {
 	if p.ManualReason != "" {
 		p.printManualSteps(true)
-		return nil
+		return otelguide.RuntimeFollowUp(otelguide.SlugDotnet), nil
 	}
 
 	// Ctrl+C cancels the download and the builds; the installer removes its
@@ -350,10 +349,10 @@ func (p *DotnetInstrumentationPlan) Execute() error {
 	res, err := p.installer.Install(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
-			return fmt.Errorf("interrupted: %w", ctx.Err())
+			return installer.FollowUp{}, fmt.Errorf("interrupted: %w", ctx.Err())
 		}
 		display.PrintStatusLine("error", err.Error(), display.ColorError)
-		return fmt.Errorf("installing OpenTelemetry .NET instrumentation: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("installing OpenTelemetry .NET instrumentation: %w", err)
 	}
 
 	if res.Reused {
@@ -363,7 +362,7 @@ func (p *DotnetInstrumentationPlan) Execute() error {
 	}
 
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("interrupted: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("interrupted: %w", err)
 	}
 	stopped := len(p.Project.RunningProcessIDs) > 0
 	stopDotNetProcesses(p.Project.RunningProcessIDs)
@@ -378,9 +377,15 @@ func (p *DotnetInstrumentationPlan) Execute() error {
 		if buildErr == nil {
 			buildErr = interrupted
 		}
-		return fmt.Errorf("interrupted: %w", buildErr)
+		return installer.FollowUp{}, fmt.Errorf("interrupted: %w", buildErr)
 	}
-	return p.launchAndReport()
+	if err := p.launchAndReport(); err != nil {
+		return installer.FollowUp{}, err
+	}
+	if p.anySkipped() {
+		return otelguide.RuntimeFollowUp(otelguide.SlugDotnet), nil
+	}
+	return installer.FollowUp{}, nil
 }
 
 // launchAndReport launches the services, prints the start-up result and the
@@ -451,7 +456,7 @@ func (p *DotnetInstrumentationPlan) printManualSteps(whole bool) {
 		fmt.Printf("  Project %s can't be instrumented automatically: %s.\n", p.Project.Path, p.ManualReason)
 	}
 	fmt.Println()
-	fmt.Printf("  For manual instrumentation follow: %s\n", termLink("Instrument your .NET app", dotNetWalkthrough))
+	fmt.Printf("  For manual instrumentation follow: %s\n", termLink("Instrument your .NET app", otelguide.RuntimeFollowUp(otelguide.SlugDotnet).URL))
 	if len(p.ManualEnvVars) == 0 {
 		return
 	}

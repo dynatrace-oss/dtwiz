@@ -78,7 +78,7 @@ func TestExecute_SharesOtelcWorkDirPerModuleAndCleansUp(t *testing.T) {
 		}
 		return nil
 	}
-	plan.Execute()
+	_, _ = plan.Execute()
 
 	// Services build in name order: api and jobs share the directory; jobs fails,
 	// so worker starts in a clean one.
@@ -106,7 +106,7 @@ func TestExecute_FailedBuildResetsOtelcWorkDir(t *testing.T) {
 		}
 		return nil
 	}
-	plan.Execute()
+	_, _ = plan.Execute()
 
 	if dirs["api"] == "" || dirs["worker"] == "" || dirs["api"] == dirs["worker"] {
 		t.Fatalf("after a failed build the next service gets a clean directory: %v", dirs)

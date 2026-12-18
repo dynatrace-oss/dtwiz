@@ -13,6 +13,7 @@ import (
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/internal/otelguide"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/environment"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
@@ -62,14 +63,19 @@ func (p *NodeInstrumentationPlan) Runtime() string { return "Node.js" }
 
 func buildNodeInstrumentationPlan(proj ScannedProject, collectorEndpoint string) *NodeInstrumentationPlan {
 	framework := detectNodeFramework(proj.Path)
+	// A Next.js or Nuxt project always has a marker entrypoint, so an empty
+	// list means that neither an entrypoint nor a framework was found.
 	entrypoints := detectNodeEntrypoints(proj.Path)
-	if len(entrypoints) == 0 && framework == "" {
+	if len(entrypoints) == 0 {
 		docLink := termLink(
 			"Instrument your JavaScript application on Node.js with OpenTelemetry",
-			"https://docs.dynatrace.com/docs/ingest-from/opentelemetry/walkthroughs/nodejs",
+			otelguide.RuntimeFollowUp(otelguide.SlugNodejs).URL,
 		)
 		fmt.Println()
-		fmt.Println("  This project can't be auto-instrumented because of an unsupported runtime. Only Node.js/Next.js/Nuxt are supported at the moment.")
+		fmt.Printf("  No Node.js entrypoint found in %s.\n", proj.Path)
+		fmt.Println("    Looked for: \"main\" or a start, dev, serve or server script in package.json that points to an existing file;")
+		fmt.Println("    index, app or server (.js, .ts, .mjs, .cjs, .mts, .cts) in the project root; or a Next.js or Nuxt project.")
+		fmt.Println("    Build the project or add one of these, then run dtwiz again.")
 		fmt.Printf("  See %s to instrument it manually.\n", docLink)
 		return nil
 	}
@@ -332,7 +338,7 @@ func runBuildScript(projPath string) error {
 	return runNpm(projPath, "run", "build")
 }
 
-func (p *NodeInstrumentationPlan) Execute() error {
+func (p *NodeInstrumentationPlan) Execute() (installer.FollowUp, error) {
 	proj := p.Project
 
 	// Ensure project dependencies are installed before any build step.
@@ -341,7 +347,7 @@ func (p *NodeInstrumentationPlan) Execute() error {
 	if err := installNodeProjectDeps(proj.Path); err != nil {
 		fmt.Println("failed.")
 		fmt.Printf("    %v\n", err)
-		return fmt.Errorf("installing project dependencies: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("installing project dependencies: %w", err)
 	}
 	fmt.Println("done.")
 
@@ -355,18 +361,18 @@ func (p *NodeInstrumentationPlan) Execute() error {
 			if err := runBuildScript(proj.Path); err != nil {
 				fmt.Println("failed.")
 				fmt.Printf("    %v\n", err)
-				return fmt.Errorf("building Nuxt project: %w", err)
+				return installer.FollowUp{}, fmt.Errorf("building Nuxt project: %w", err)
 			}
 			fmt.Println("done.")
 			// Re-verify the build produced the expected output.
 			if _, err := os.Stat(nitroEntry); err != nil {
 				fmt.Printf("    Build completed but %s was not produced.\n", nitroEntry)
 				fmt.Println("    Check the build output above for errors.")
-				return fmt.Errorf("nuxt build did not produce %s", nitroEntry)
+				return installer.FollowUp{}, fmt.Errorf("nuxt build did not produce %s", nitroEntry)
 			}
 		} else if err != nil {
 			fmt.Printf("  Cannot access %s: %v\n", nitroEntry, err)
-			return fmt.Errorf("accessing Nuxt build output: %w", err)
+			return installer.FollowUp{}, fmt.Errorf("accessing Nuxt build output: %w", err)
 		}
 		logger.Debug("nuxt build output found", "path", nitroEntry)
 	}
@@ -380,18 +386,18 @@ func (p *NodeInstrumentationPlan) Execute() error {
 			if err := runBuildScript(proj.Path); err != nil {
 				fmt.Println("failed.")
 				fmt.Printf("    %v\n", err)
-				return fmt.Errorf("building Next.js project: %w", err)
+				return installer.FollowUp{}, fmt.Errorf("building Next.js project: %w", err)
 			}
 			fmt.Println("done.")
 			// Re-verify the build produced the expected output.
 			if _, err := os.Stat(nextBuildDir); err != nil {
 				fmt.Printf("    Build completed but .next/ was not produced.\n")
 				fmt.Println("    Check the build output above for errors.")
-				return fmt.Errorf("next.js build did not produce .next/")
+				return installer.FollowUp{}, fmt.Errorf("next.js build did not produce .next/")
 			}
 		} else if err != nil {
 			fmt.Printf("  Cannot access %s: %v\n", nextBuildDir, err)
-			return fmt.Errorf("accessing Next.js build output: %w", err)
+			return installer.FollowUp{}, fmt.Errorf("accessing Next.js build output: %w", err)
 		}
 		logger.Debug("next.js build output found", "path", nextBuildDir)
 	}
@@ -406,7 +412,7 @@ func (p *NodeInstrumentationPlan) Execute() error {
 	if err := createOtelDir(p); err != nil {
 		fmt.Println("failed.")
 		fmt.Printf("    %v\n", err)
-		return fmt.Errorf("creating .otel/ directory: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("creating .otel/ directory: %w", err)
 	}
 	fmt.Println("done.")
 
@@ -422,7 +428,7 @@ func (p *NodeInstrumentationPlan) Execute() error {
 		if err := os.WriteFile(scriptPath, []byte(content), 0600); err != nil {
 			fmt.Println("failed.")
 			fmt.Printf("    %v\n", err)
-			return fmt.Errorf("writing %s: %w", scriptName, err)
+			return installer.FollowUp{}, fmt.Errorf("writing %s: %w", scriptName, err)
 		}
 		fmt.Println("done.")
 	}
@@ -435,7 +441,7 @@ func (p *NodeInstrumentationPlan) Execute() error {
 		if err := os.WriteFile(scriptPath, []byte(content), 0600); err != nil {
 			fmt.Println("failed.")
 			fmt.Printf("    %v\n", err)
-			return fmt.Errorf("writing %s: %w", scriptName, err)
+			return installer.FollowUp{}, fmt.Errorf("writing %s: %w", scriptName, err)
 		}
 		fmt.Println("done.")
 	}
@@ -444,7 +450,7 @@ func (p *NodeInstrumentationPlan) Execute() error {
 	if err := installOtelNodeDeps(p.OtelDir); err != nil {
 		fmt.Println("failed.")
 		fmt.Printf("    %v\n", err)
-		return fmt.Errorf("installing OTel packages: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("installing OTel packages: %w", err)
 	}
 	fmt.Println("done.")
 
@@ -515,15 +521,15 @@ func (p *NodeInstrumentationPlan) Execute() error {
 	if len(startedServices) == 0 {
 		fmt.Println()
 		fmt.Println("  No services are running — check the logs above for errors.")
-		return fmt.Errorf("no services started — all processes failed to start")
+		return installer.FollowUp{}, fmt.Errorf("no services started — all processes failed to start")
 	}
 	if len(startedServices) < len(procs) {
-		return fmt.Errorf("%d of %d service(s) failed to start — check the logs above for errors", len(procs)-len(startedServices), len(procs))
+		return installer.FollowUp{}, fmt.Errorf("%d of %d service(s) failed to start — check the logs above for errors", len(procs)-len(startedServices), len(procs))
 	}
 
 	fmt.Println()
 	fmt.Println("  Waiting for traffic — send requests to your services to generate traces and metrics.")
-	return nil
+	return installer.FollowUp{}, nil
 }
 
 // launchEntrypoint starts a managed process for a single entrypoint.
@@ -627,7 +633,7 @@ func InstallOtelNode(envURL, token, platformToken, serviceName, projectPath stri
 	plan.EnvVars = envVars
 
 	fmt.Printf("\n  ── Node.js auto-instrumentation ──\n\n")
-	if err := plan.Execute(); err != nil {
+	if _, err := plan.Execute(); err != nil {
 		return err
 	}
 	warnIfCollectorUnreachable(collectorEndpoint)

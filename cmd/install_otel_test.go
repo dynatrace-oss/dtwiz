@@ -10,17 +10,42 @@ import (
 	"github.com/dynatrace-oss/dtwiz/pkg/selfmonitoring"
 )
 
-// stubWatchIngest replaces the post-install watch and returns a pointer to its call count.
-func stubWatchIngest(t *testing.T) *int {
+// stubWatchIngest replaces the post-install OpenTelemetry watch and returns a
+// pointer to the follow-ups it was called with, one per call.
+func stubWatchIngest(t *testing.T) *[]installer.FollowUp {
 	t.Helper()
-	calls := 0
-	original := watchIngestFn
-	watchIngestFn = func(string, string, string, func(installer.WatchSessionResult), func(installer.WatchSessionResult)) installer.WatchSessionResult {
-		calls++
-		return installer.WatchSessionResult{}
+	var followUps []installer.FollowUp
+	original := watchIngestOtelFn
+	watchIngestOtelFn = func(_, _, _ string, followUp installer.FollowUp, _, _ func(installer.WatchSessionResult)) {
+		followUps = append(followUps, followUp)
 	}
-	t.Cleanup(func() { watchIngestFn = original })
-	return &calls
+	t.Cleanup(func() { watchIngestOtelFn = original })
+	return &followUps
+}
+
+// stubStandaloneCredentials points the credential flags at a fake Dynatrace
+// server, so that the RunE of a standalone otel-<lang> command passes the
+// credential check.
+func stubStandaloneCredentials(t *testing.T) {
+	t.Helper()
+	origEnvironmentFlag, origPlatformTokenFlag, origAccessTokenFlag := environmentFlag, platformTokenFlag, accessTokenFlag
+	t.Cleanup(func() {
+		environmentFlag, platformTokenFlag, accessTokenFlag = origEnvironmentFlag, origPlatformTokenFlag, origAccessTokenFlag
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{}"))
+	}))
+	t.Cleanup(srv.Close)
+	environmentFlag, platformTokenFlag, accessTokenFlag = srv.URL, "dt0s16.platform", ""
+}
+
+// setInstallDryRun sets installDryRun for the test.
+func setInstallDryRun(t *testing.T, dryRun bool) {
+	t.Helper()
+	original := installDryRun
+	installDryRun = dryRun
+	t.Cleanup(func() { installDryRun = original })
 }
 
 func TestFinishStandaloneOtelInstall(t *testing.T) {
@@ -46,16 +71,35 @@ func TestFinishStandaloneOtelInstall(t *testing.T) {
 			t.Cleanup(func() { installDryRun = original })
 
 			// Act
-			err := finishStandaloneOtelInstall(installOtelNodeCmd, "https://env.example", "dt0s16.TEST", tt.installErr)
+			err := finishStandaloneOtelInstall(installOtelNodeCmd, "https://env.example", "dt0s16.TEST", installer.FollowUp{}, tt.installErr)
 
 			// Assert
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if *watches != tt.wantWatches {
-				t.Errorf("watch calls = %d, want %d", *watches, tt.wantWatches)
+			if len(*watches) != tt.wantWatches {
+				t.Errorf("watch calls = %d, want %d", len(*watches), tt.wantWatches)
 			}
 		})
+	}
+}
+
+func TestFinishStandaloneOtelInstall_PassesFollowUpToWatch(t *testing.T) {
+	// Arrange
+	captureInstallEvents(t)
+	watches := stubWatchIngest(t)
+	setInstallDryRun(t, false)
+	want := installer.FollowUp{Title: "Finish instrumenting your Go app", URL: "https://dt-url.net/otel-go"}
+
+	// Act
+	err := finishStandaloneOtelInstall(installOtelGoCmd, "https://env.example", "dt0s16.TEST", want, nil)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("error = %v, want nil", err)
+	}
+	if len(*watches) != 1 || (*watches)[0] != want {
+		t.Errorf("watch follow-ups = %+v, want one call with %+v", *watches, want)
 	}
 }
 
@@ -69,7 +113,7 @@ func TestInstallOtelCmd_HasNoServiceNameFlag(t *testing.T) {
 	}
 }
 
-func TestInstallOtel_ProjectUnsupportedLanguagePassesSlug(t *testing.T) {
+func TestInstallOtel_ProjectUnsupportedLanguagePassesFollowUp(t *testing.T) {
 	// Arrange
 	origEnvironmentFlag, origPlatformTokenFlag, origAccessTokenFlag := environmentFlag, platformTokenFlag, accessTokenFlag
 	origProject, origDryRun := otelProject, installDryRun
@@ -88,13 +132,14 @@ func TestInstallOtel_ProjectUnsupportedLanguagePassesSlug(t *testing.T) {
 	otelProject, installDryRun = "./rust-app", false
 
 	var installedProject string
-	installOtelCollectorWithProjectFn = func(_, _, _, projectPath string, _ bool) (string, error) {
+	rustFollowUp := installer.FollowUp{Title: "Instrument your Rust app", URL: "https://dt-url.net/otel-rust"}
+	installOtelCollectorWithProjectFn = func(_, _, _, projectPath string, _ bool) (installer.FollowUp, error) {
 		installedProject = projectPath
-		return "rust", nil
+		return rustFollowUp, nil
 	}
-	var watchedSlug string
-	watchIngestOtelFn = func(_, _, _, manualLang string, _, _ func(installer.WatchSessionResult)) {
-		watchedSlug = manualLang
+	var watchedFollowUp installer.FollowUp
+	watchIngestOtelFn = func(_, _, _ string, followUp installer.FollowUp, _, _ func(installer.WatchSessionResult)) {
+		watchedFollowUp = followUp
 	}
 	events := captureEvents(t)
 
@@ -108,8 +153,8 @@ func TestInstallOtel_ProjectUnsupportedLanguagePassesSlug(t *testing.T) {
 	if installedProject != "./rust-app" {
 		t.Errorf("installer got project %q, want %q", installedProject, "./rust-app")
 	}
-	if watchedSlug != "rust" {
-		t.Errorf("watch got slug %q, want %q", watchedSlug, "rust")
+	if watchedFollowUp != rustFollowUp {
+		t.Errorf("watch got follow-up %+v, want %+v", watchedFollowUp, rustFollowUp)
 	}
 	completed := false
 	for _, event := range *events {

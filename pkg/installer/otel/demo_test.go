@@ -74,7 +74,7 @@ func TestInstallOtelCollectorWithProjectPathNotFound(t *testing.T) {
 }
 
 func TestInstallOtelPythonProjectPathNotFound(t *testing.T) {
-	err := InstallOtelPython("https://fake.live.dynatrace.com", "tok", "plat", "", "/nonexistent/path", false)
+	_, err := InstallOtelPython("https://fake.live.dynatrace.com", "tok", "plat", "", "/nonexistent/path", false)
 	if err == nil {
 		t.Fatal("expected error for non-existent project path")
 	}

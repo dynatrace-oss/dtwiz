@@ -199,7 +199,7 @@ var setupCmd = &cobra.Command{
 		installer.OnWatchComplete = buildWatchEventCallback(cmd)
 		installer.ResetInstallTelemetry()
 		var installErr error
-		var otelManualLang string
+		var otelFollowUp installer.FollowUp
 		switch selected.Method {
 		case recommender.MethodOneAgent:
 			if !setupDryRun {
@@ -225,7 +225,7 @@ var setupCmd = &cobra.Command{
 			}
 			installErr = installer.InstallDocker(envURL, classicTok, setupDryRun)
 		case recommender.MethodOtelCollector:
-			otelManualLang, installErr = otel.InstallOtelCollector(envURL, classicTok, platformTok, setupDryRun)
+			otelFollowUp, installErr = otel.InstallOtelCollector(envURL, classicTok, platformTok, setupDryRun)
 		case recommender.MethodOtelUpdate:
 			installErr = otel.UpdateOtelConfigInteractive(envURL, classicTok, platformTok, setupDryRun)
 		case recommender.MethodAWS:
@@ -265,7 +265,7 @@ var setupCmd = &cobra.Command{
 			recommender.MethodOtelUpdate:
 			installer.WatchIngestWithEvent(envURL, platformTok, fromClause, buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
 		case recommender.MethodOtelCollector:
-			installer.WatchIngestOtelWithEvent(envURL, platformTok, fromClause, otelManualLang, buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
+			installer.WatchIngestOtelWithEvent(envURL, platformTok, fromClause, otelFollowUp, buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
 		}
 		return nil
 	},

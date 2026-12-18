@@ -127,11 +127,16 @@ func queryBootstrapRequirements(pythonBin string, installed map[string]bool) ([]
 	return pkgs, nil
 }
 
-func ensureFrameworkInstrumentations(pythonBin string, pip *pipCommand) error {
+// ensureFrameworkInstrumentations checks that opentelemetry-bootstrap installed
+// the framework instrumentations of the project, and installs the missing ones.
+// complete is false when the needed packages cannot be queried or are still
+// missing after the install: the services then run without framework spans.
+// Both cases print a warning and are not errors.
+func ensureFrameworkInstrumentations(pythonBin string, pip *pipCommand) (complete bool, err error) {
 	logger.Debug("verifying framework instrumentations after bootstrap", "python", pythonBin)
 	installed, err := listInstalledPipPackages(pythonBin)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	// Quick check: any opentelemetry-instrumentation-* package (beyond the base
@@ -140,7 +145,7 @@ func ensureFrameworkInstrumentations(pythonBin string, pip *pipCommand) error {
 		if strings.HasPrefix(pkg, "opentelemetry-instrumentation-") &&
 			pkg != "opentelemetry-instrumentation" {
 			logger.Debug("framework instrumentations already present — bootstrap succeeded")
-			return nil
+			return true, nil
 		}
 	}
 
@@ -152,11 +157,11 @@ func ensureFrameworkInstrumentations(pythonBin string, pip *pipCommand) error {
 		fmt.Printf("\n    Warning: could not detect missing instrumentation packages: %v\n", err)
 		fmt.Printf("    Run manually to install framework instrumentations:\n")
 		fmt.Printf("      %s -m opentelemetry.instrumentation.bootstrap -a install\n", pythonBin)
-		return nil // non-fatal: services will start but may lack trace spans
+		return false, nil // non-fatal: services will start but may lack trace spans
 	}
 	if len(missing) == 0 {
 		logger.Debug("no framework instrumentations needed — no instrumented frameworks detected in project")
-		return nil
+		return true, nil
 	}
 
 	logger.Debug("installing missing packages via pip", "count", len(missing))
@@ -171,7 +176,7 @@ func ensureFrameworkInstrumentations(pythonBin string, pip *pipCommand) error {
 		fmt.Println("    Some instrumentation packages failed to install.")
 		fmt.Printf("    To install them manually, run:\n")
 		fmt.Printf("      %s -m pip install %s\n", pythonBin, strings.Join(missing, " "))
-		return err
+		return false, err
 	}
 
 	// Final verification — report any remaining gaps.
@@ -179,7 +184,7 @@ func ensureFrameworkInstrumentations(pythonBin string, pip *pipCommand) error {
 	updatedInstalled, err := listInstalledPipPackages(pythonBin)
 	if err != nil {
 		logger.Debug("install succeeded but post-install verification skipped — pip list failed", "error", err)
-		return nil
+		return true, nil
 	}
 	var stillMissing []string
 	for _, pkg := range missing {
@@ -196,11 +201,10 @@ func ensureFrameworkInstrumentations(pythonBin string, pip *pipCommand) error {
 		}
 		fmt.Printf("    To install manually:\n")
 		fmt.Printf("      %s -m pip install %s\n", pythonBin, strings.Join(stillMissing, " "))
-	} else {
-		logger.Debug("all missing packages successfully installed", "count", len(missing))
+		return false, nil
 	}
-
-	return nil
+	logger.Debug("all missing packages successfully installed", "count", len(missing))
+	return true, nil
 }
 
 func installProjectDeps(pip *pipCommand, projectPath string) (string, error) {

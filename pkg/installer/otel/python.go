@@ -11,6 +11,7 @@ import (
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/internal/otelguide"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/environment"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
@@ -137,7 +138,7 @@ func (p *PythonInstrumentationPlan) PrintPlanSteps() {
 	}
 }
 
-func (p *PythonInstrumentationPlan) Execute() error {
+func (p *PythonInstrumentationPlan) Execute() (installer.FollowUp, error) {
 	proj := p.Project
 	envVars := p.EnvVars
 
@@ -159,11 +160,11 @@ func (p *PythonInstrumentationPlan) Execute() error {
 			if err != nil {
 				fmt.Println("failed.")
 				fmt.Printf("    %v\n", err)
-				return fmt.Errorf("removing stale virtualenv: %w", err)
+				return installer.FollowUp{}, fmt.Errorf("removing stale virtualenv: %w", err)
 			}
 			if !removed {
 				fmt.Println("  Cancelled: Python auto-instrumentation needs a working virtualenv to install packages and start OTLP ingest reliably.")
-				return fmt.Errorf("virtualenv removal cancelled")
+				return installer.FollowUp{}, fmt.Errorf("virtualenv removal cancelled")
 			}
 		}
 		fmt.Print("  Creating virtualenv... ")
@@ -171,7 +172,7 @@ func (p *PythonInstrumentationPlan) Execute() error {
 		if err != nil {
 			fmt.Println("failed.")
 			fmt.Printf("    %v\n", err)
-			return err
+			return installer.FollowUp{}, err
 		}
 		venvDir := filepath.Join(proj.Path, ".venv")
 		logger.Debug("creating virtualenv", "python", pythonPath, "venv_dir", venvDir)
@@ -181,13 +182,13 @@ func (p *PythonInstrumentationPlan) Execute() error {
 		if err != nil {
 			fmt.Println("failed.")
 			os.Stdout.Write(out)
-			return fmt.Errorf("creating virtualenv: %w", err)
+			return installer.FollowUp{}, fmt.Errorf("creating virtualenv: %w", err)
 		}
 		fmt.Println("done.")
 		venvPip = detectProjectPip(proj.Path)
 		if venvPip == nil {
 			fmt.Println("    Could not find pip in new virtualenv.")
-			return fmt.Errorf("pip not found in new virtualenv")
+			return installer.FollowUp{}, fmt.Errorf("pip not found in new virtualenv")
 		}
 		pythonBin = resolveVenvBinary(proj.Path, "python")
 		if pythonBin == "" {
@@ -200,7 +201,7 @@ func (p *PythonInstrumentationPlan) Execute() error {
 	if err != nil {
 		fmt.Println("failed.")
 		fmt.Printf("    %v\n", err)
-		return fmt.Errorf("installing project dependencies: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("installing project dependencies: %w", err)
 	}
 	if installed != "" {
 		fmt.Printf("done (%s).\n", installed)
@@ -212,7 +213,7 @@ func (p *PythonInstrumentationPlan) Execute() error {
 	if err := installPackages(venvPip, otelPythonPackages); err != nil {
 		fmt.Println("failed.")
 		fmt.Printf("    %v\n", err)
-		return fmt.Errorf("installing OTel packages: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("installing OTel packages: %w", err)
 	}
 	fmt.Println("done.")
 
@@ -224,15 +225,16 @@ func (p *PythonInstrumentationPlan) Execute() error {
 	if err := runOtelBootstrap(venvPython); err != nil {
 		fmt.Println("failed.")
 		fmt.Printf("    %v\n", err)
-		return fmt.Errorf("running opentelemetry-bootstrap: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("running opentelemetry-bootstrap: %w", err)
 	}
 	fmt.Println("done.")
 
 	fmt.Print("  Verifying framework instrumentations... ")
-	if err := ensureFrameworkInstrumentations(venvPython, venvPip); err != nil {
+	frameworksComplete, err := ensureFrameworkInstrumentations(venvPython, venvPip)
+	if err != nil {
 		fmt.Println("failed.")
 		fmt.Printf("    %v\n", err)
-		return fmt.Errorf("verifying framework instrumentations: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("verifying framework instrumentations: %w", err)
 	}
 	fmt.Println("done.")
 
@@ -285,23 +287,29 @@ func (p *PythonInstrumentationPlan) Execute() error {
 	if len(startedServices) == 0 {
 		fmt.Println()
 		fmt.Println("  No services are running — check the logs above for errors.")
-		return fmt.Errorf("no services started — all processes failed to start")
+		return installer.FollowUp{}, fmt.Errorf("no services started — all processes failed to start")
 	}
 	if len(startedServices) < len(procs) {
-		return fmt.Errorf("%d of %d service(s) failed to start — check the logs above for errors", len(procs)-len(startedServices), len(procs))
+		return installer.FollowUp{}, fmt.Errorf("%d of %d service(s) failed to start — check the logs above for errors", len(procs)-len(startedServices), len(procs))
 	}
 
-	return nil
+	if !frameworksComplete {
+		return otelguide.RuntimeFollowUp(otelguide.SlugPython), nil
+	}
+	return installer.FollowUp{}, nil
 }
 
-func InstallOtelPython(envURL, token, platformToken, serviceName, projectPath string, dryRun bool) error {
+// InstallOtelPython is the entry point of `dtwiz install otel-python`. It returns
+// the follow-up of the plan for the post-install watch footer; it is zero after
+// a dry run, a decline or an error.
+func InstallOtelPython(envURL, token, platformToken, serviceName, projectPath string, dryRun bool) (installer.FollowUp, error) {
 	if projectPath != "" {
 		if _, err := os.Stat(projectPath); err != nil {
-			return fmt.Errorf("project path not found: %s", projectPath)
+			return installer.FollowUp{}, fmt.Errorf("project path not found: %s", projectPath)
 		}
 	}
 	if _, err := validatePythonPrerequisites(); err != nil {
-		return err
+		return installer.FollowUp{}, err
 	}
 
 	collectorEndpoint := fmt.Sprintf("http://127.0.0.1:%d", otlpHTTPPortFromConfig(findExistingCollectorConfig()))
@@ -323,7 +331,7 @@ func InstallOtelPython(envURL, token, platformToken, serviceName, projectPath st
 		for _, line := range environment.FormatPrintableEnvVars(envVars) {
 			fmt.Printf("    %s\n", line)
 		}
-		return nil
+		return installer.FollowUp{}, nil
 	}
 
 	sep := strings.Repeat("─", 60)
@@ -335,7 +343,7 @@ func InstallOtelPython(envURL, token, platformToken, serviceName, projectPath st
 	plan := detectPythonPlanWithConfirmedRuntime(projectPath, collectorEndpoint)
 	if plan == nil {
 		printManualInstructions(envVars)
-		return installer.ErrInstallCancelled
+		return installer.FollowUp{}, installer.ErrInstallCancelled
 	}
 
 	fmt.Println()
@@ -344,10 +352,10 @@ func InstallOtelPython(envURL, token, platformToken, serviceName, projectPath st
 
 	ok, err := installer.ConfirmProceed("  Proceed with installation?")
 	if err != nil {
-		return err
+		return installer.FollowUp{}, err
 	}
 	if !ok {
-		return installer.ErrInstallCancelled
+		return installer.FollowUp{}, installer.ErrInstallCancelled
 	}
 
 	plan.EnvURL = envURL
@@ -355,9 +363,10 @@ func InstallOtelPython(envURL, token, platformToken, serviceName, projectPath st
 	plan.EnvVars = envVars
 
 	fmt.Printf("\n  ── Python auto-instrumentation ──\n\n")
-	if err := plan.Execute(); err != nil {
-		return err
+	followUp, err := plan.Execute()
+	if err != nil {
+		return installer.FollowUp{}, err
 	}
 	warnIfCollectorUnreachable(collectorEndpoint)
-	return nil
+	return followUp, nil
 }

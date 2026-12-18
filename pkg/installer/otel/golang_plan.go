@@ -15,6 +15,7 @@ import (
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/internal/otelguide"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel/environment"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )
@@ -36,7 +37,6 @@ const (
 
 const (
 	goMarkerFile   = "dtwiz-go-instrumentation.json"
-	goWalkthrough  = "https://dt-url.net/otel-go"
 	goReasonNoTool = "no Go toolchain was found on PATH"
 )
 
@@ -238,12 +238,13 @@ func describeOtelcForPreview() string {
 }
 
 // Execute builds, launches and reports the services. Manual outcomes are not
-// errors; an error is returned only when no service could be started.
-func (p *GoInstrumentationPlan) Execute() error {
+// errors; an error is returned only when no service could be started. The Go
+// follow-up is returned when part of the project is left to the user.
+func (p *GoInstrumentationPlan) Execute() (installer.FollowUp, error) {
 	if p.ManualReason != "" {
 		fmt.Printf("  Not instrumented automatically: %s.\n", p.ManualReason)
 		p.printManualSteps()
-		return nil
+		return otelguide.RuntimeFollowUp(otelguide.SlugGo), nil
 	}
 
 	// Ctrl+C cancels the pre-flight and the builds. The handler is released as
@@ -256,7 +257,7 @@ func (p *GoInstrumentationPlan) Execute() error {
 		p.runGoPreflight(ctx)
 	}
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("interrupted: %w", err)
+		return installer.FollowUp{}, fmt.Errorf("interrupted: %w", err)
 	}
 	p.stopReplacedProcesses()
 	p.buildServices(ctx)
@@ -264,9 +265,30 @@ func (p *GoInstrumentationPlan) Execute() error {
 	stop()
 
 	if interrupted != nil {
-		return fmt.Errorf("interrupted: %w", interrupted)
+		return installer.FollowUp{}, fmt.Errorf("interrupted: %w", interrupted)
 	}
-	return p.launchServices()
+	if err := p.launchServices(); err != nil {
+		return installer.FollowUp{}, err
+	}
+	if p.needsManualWork() {
+		return otelguide.RuntimeFollowUp(otelguide.SlugGo), nil
+	}
+	return installer.FollowUp{}, nil
+}
+
+// needsManualWork reports whether part of the project is left to the user:
+// the whole project is handled with manual steps, or a service ended up with
+// manual steps or with client-only instrumentation (outgoing HTTP calls only).
+func (p *GoInstrumentationPlan) needsManualWork() bool {
+	if p.ManualReason != "" {
+		return true
+	}
+	for _, s := range p.Services {
+		if s.Method == goMethodManual || s.Method == goMethodClientOnly {
+			return true
+		}
+	}
+	return false
 }
 
 // stopReplacedProcesses stops this project's running Go processes that the new
@@ -647,7 +669,7 @@ func launchGoService(svc *GoServicePlan, modulePath string, env []string) (*Mana
 func (p *GoInstrumentationPlan) printManualSteps() {
 	fmt.Println()
 	fmt.Printf("  Project %s can't be autoinstrumented.\n", p.Project.Path)
-	fmt.Printf("  For manual instrumentation follow: %s\n", termLink("Instrument your Go application with OpenTelemetry", goWalkthrough))
+	fmt.Printf("  For manual instrumentation follow: %s\n", termLink("Instrument your Go application with OpenTelemetry", otelguide.RuntimeFollowUp(otelguide.SlugGo).URL))
 	fmt.Println()
 	fmt.Printf("  Set the following environment variables (local collector at %s):\n\n", p.CollectorEndpoint)
 	for _, line := range environment.FormatEnvExportLines(p.EnvVars) {

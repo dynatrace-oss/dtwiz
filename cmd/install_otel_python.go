@@ -1,14 +1,15 @@
 package cmd
 
 import (
-	"errors"
-
 	"github.com/spf13/cobra"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 	"github.com/dynatrace-oss/dtwiz/pkg/selfmonitoring"
 )
+
+// installOtelPythonFn is overridable in tests.
+var installOtelPythonFn = otel.InstallOtelPython
 
 var otelPythonServiceName string
 var installOtelPythonCmd = &cobra.Command{
@@ -27,18 +28,8 @@ var installOtelPythonCmd = &cobra.Command{
 			return err
 		}
 		installer.ResetInstallTelemetry()
-		installErr := otel.InstallOtelPython(envURL, classicTok, platformTok, otelPythonServiceName, otelProject, installDryRun)
-		fireInstallEvents(cmd, installErr)
-		if installErr != nil {
-			if errors.Is(installErr, installer.ErrInstallCancelled) {
-				return nil
-			}
-			return installErr
-		}
-		if !installDryRun {
-			installer.WatchIngestWithEvent(envURL, platformTok, StartTime.UTC().Format(installer.IngestTimeFormat), buildWatchSnapshotEventCallback(cmd), buildWatchEventCallback(cmd))
-		}
-		return nil
+		followUp, installErr := installOtelPythonFn(envURL, classicTok, platformTok, otelPythonServiceName, otelProject, installDryRun)
+		return finishStandaloneOtelInstall(cmd, envURL, platformTok, followUp, installErr)
 	},
 }
 

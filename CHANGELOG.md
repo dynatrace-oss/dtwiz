@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The project prompt of `dtwiz install otel` and `dtwiz setup` lists C++, Elixir, Erlang, PHP, Ruby and Rust with the link to each instrumentation guide, and states that dtwiz cannot instrument these languages automatically. Selecting one prints the guide link right away, so it is shown in dry runs and cancelled installs too.
 - **Breaking:** `dtwiz install otel --project <path>` on a PHP, Ruby, Rust, Elixir or Erlang project prints the language's instrumentation guide and installs the OTel Collector without instrumentation, exiting with code 0. It used to fail with `could not detect runtime from project path` and exit code 1. A directory with no known project now fails with `no project found in <path>`.
+- After `dtwiz setup`, `dtwiz install otel` and the standalone `dtwiz install otel-<language>` commands, the post-install watch footer repeats the guide link of the runtime (for example `Finish instrumenting your Go app`) when part of the project is left to you: Go services that are manual or have client-only instrumentation, .NET services that are skipped, Python services without framework instrumentations, Java submodules without a runnable entrypoint, and, in `setup` and `install otel`, a Python or Node.js project without an entrypoint. The link used to be shown only before the watch started, which pushed it out of view.
 
 ## [1.18.1] - 2026-12-10
 

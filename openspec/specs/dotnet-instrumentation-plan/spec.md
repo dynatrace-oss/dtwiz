@@ -317,7 +317,7 @@ The plan preview SHALL name each service that is not instrumented automatically 
 
 ### Requirement: Walkthrough link for manual steps
 
-The manual-steps outcome SHALL show "Instrument your .NET app" as a link to the Dynatrace .NET walkthrough, introduced by "For manual instrumentation follow:", after the reason of a manual plan and after the services that are not instrumented automatically. It SHALL NOT be shown when every service was launched. Where the terminal cannot show links, the address SHALL be shown below the text. The link SHALL be shown once in the flow.
+The manual-steps outcome SHALL show "Instrument your .NET app" as a link to the Dynatrace .NET walkthrough, introduced by "For manual instrumentation follow:", after the reason of a manual plan and after the services that are not instrumented automatically. It SHALL NOT be shown when every service was launched. Where the terminal cannot show links, the address SHALL be shown below the text. The link SHALL be shown once in the run output and repeated in the watch footer.
 
 #### Scenario: After services that are not instrumented automatically
 
@@ -340,6 +340,7 @@ The manual-steps outcome SHALL show "Instrument your .NET app" as a link to the 
 
 #### Scenario: Not repeated
 
-- **GIVEN** the walkthrough link was shown
-- **WHEN** the ingest watch ends its output
-- **THEN** the link is not shown again
+- **GIVEN** `Billing.Api` of `./billing-web` was launched and `Billing.Legacy` was skipped because it targets `net8.0`
+- **WHEN** the user runs `dtwiz install otel-dotnet --project ./billing-web --yes`
+- **THEN** the run output before the post-install watch contains "For manual instrumentation follow:" exactly once
+- **AND** the post-install watch footer shows `→ https://dt-url.net/otel-dotnet`

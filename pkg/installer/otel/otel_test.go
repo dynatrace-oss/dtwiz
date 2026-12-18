@@ -375,8 +375,8 @@ func TestPrintProjectList_NoProjects(t *testing.T) {
 
 // runInteractiveInstall runs InstallOtelCollector in an empty temporary home
 // with the given stdin, a stubbed collector step and no platform token, and
-// returns the printed output, the returned slug and the error.
-func runInteractiveInstall(t *testing.T, input string, dryRun bool) (string, string, error) {
+// returns the printed output, the returned follow-up and the error.
+func runInteractiveInstall(t *testing.T, input string, dryRun bool) (string, installer.FollowUp, error) {
 	t.Helper()
 	stubActivation(t)
 	setupAutoConfirmedTempInstall(t)
@@ -385,7 +385,7 @@ func runInteractiveInstall(t *testing.T, input string, dryRun bool) (string, str
 	executeCollectorPlanFn = func(_ *collectorPlan, _, _ string, _ bool) error { return nil }
 	t.Cleanup(func() { executeCollectorPlanFn = origExecute })
 
-	var slug string
+	var followUp installer.FollowUp
 	var err error
 	out := helpers.CaptureStdout(t, func() {
 		// Send colored output to the same captured stdout, so the order of
@@ -393,21 +393,22 @@ func runInteractiveInstall(t *testing.T, input string, dryRun bool) (string, str
 		previousOutput, previousNoColor := color.Output, color.NoColor
 		color.Output, color.NoColor = os.Stdout, true
 		defer func() { color.Output, color.NoColor = previousOutput, previousNoColor }()
-		slug, err = InstallOtelCollector("https://env.example.com", "tok", "", dryRun)
+		followUp, err = InstallOtelCollector("https://env.example.com", "tok", "", dryRun)
 	})
-	return out, slug, err
+	return out, followUp, err
 }
 
 func TestInstallOtelCollector_LetterSelectionPrintsGuide(t *testing.T) {
 	// Act
-	out, slug, err := runInteractiveInstall(t, "p\n", false)
+	out, followUp, err := runInteractiveInstall(t, "p\n", false)
 
 	// Assert
 	if err != nil {
 		t.Fatalf("InstallOtelCollector() error = %v", err)
 	}
-	if slug != "php" {
-		t.Errorf("returned slug = %q, want %q", slug, "php")
+	wantFollowUp := installer.FollowUp{Title: "Instrument your PHP app", URL: "https://dt-url.net/otel-php"}
+	if followUp != wantFollowUp {
+		t.Errorf("returned follow-up = %+v, want %+v", followUp, wantFollowUp)
 	}
 	guide := strings.Index(out, "Follow the instrumentation guide: https://dt-url.net/otel-php")
 	preview := strings.Index(out, "1) OTel Collector")
@@ -421,14 +422,14 @@ func TestInstallOtelCollector_LetterSelectionPrintsGuide(t *testing.T) {
 
 func TestInstallOtelCollector_LetterSelectionDryRun(t *testing.T) {
 	// Act
-	out, slug, err := runInteractiveInstall(t, "o\n", true)
+	out, followUp, err := runInteractiveInstall(t, "o\n", true)
 
 	// Assert
 	if err != nil {
 		t.Fatalf("InstallOtelCollector() error = %v", err)
 	}
-	if slug != "" {
-		t.Errorf("dry run returned slug %q, want empty", slug)
+	if !followUp.IsZero() {
+		t.Errorf("dry run returned follow-up %+v, want zero", followUp)
 	}
 	for _, want := range []string{"Follow the OpenTelemetry instrumentation guides: https://dt-url.net/otel-walkthroughs", "no changes made"} {
 		if !strings.Contains(out, want) {
@@ -439,14 +440,14 @@ func TestInstallOtelCollector_LetterSelectionDryRun(t *testing.T) {
 
 func TestInstallOtelCollector_SkipPrintsNoGuide(t *testing.T) {
 	// Act
-	out, slug, err := runInteractiveInstall(t, "s\n", false)
+	out, followUp, err := runInteractiveInstall(t, "s\n", false)
 
 	// Assert
 	if err != nil {
 		t.Fatalf("InstallOtelCollector() error = %v", err)
 	}
-	if slug != "" {
-		t.Errorf("skip returned slug %q, want empty", slug)
+	if !followUp.IsZero() {
+		t.Errorf("skip returned follow-up %+v, want zero", followUp)
 	}
 	if strings.Contains(out, "Follow the") {
 		t.Errorf("skip printed a guide line:\n%s", out)
@@ -463,8 +464,8 @@ type projectInstallRun struct {
 
 // runProjectInstall runs InstallOtelCollectorWithProject on a temporary project
 // directory with a stubbed collector step and no platform token, and returns
-// the project directory, the printed output, the returned slug and the error.
-func runProjectInstall(t *testing.T, run projectInstallRun) (string, string, string, error) {
+// the project directory, the printed output, the returned follow-up and the error.
+func runProjectInstall(t *testing.T, run projectInstallRun) (string, string, installer.FollowUp, error) {
 	t.Helper()
 	stubActivation(t)
 	tmpDir := setupAutoConfirmedTempInstall(t)
@@ -484,15 +485,15 @@ func runProjectInstall(t *testing.T, run projectInstallRun) (string, string, str
 	executeCollectorPlanFn = func(_ *collectorPlan, _, _ string, _ bool) error { return nil }
 	t.Cleanup(func() { executeCollectorPlanFn = origExecute })
 
-	var slug string
+	var followUp installer.FollowUp
 	var err error
 	out := helpers.CaptureStdout(t, func() {
 		previousOutput, previousNoColor := color.Output, color.NoColor
 		color.Output, color.NoColor = os.Stdout, true
 		defer func() { color.Output, color.NoColor = previousOutput, previousNoColor }()
-		slug, err = InstallOtelCollectorWithProject("https://env.example.com", "tok", "", projectDir, run.dryRun)
+		followUp, err = InstallOtelCollectorWithProject("https://env.example.com", "tok", "", projectDir, run.dryRun)
 	})
-	return projectDir, out, slug, err
+	return projectDir, out, followUp, err
 }
 
 func TestInstallOtelCollectorWithProject_UnsupportedMarker(t *testing.T) {
@@ -511,14 +512,15 @@ func TestInstallOtelCollectorWithProject_UnsupportedMarker(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.marker, func(t *testing.T) {
 			// Act
-			projectDir, out, slug, err := runProjectInstall(t, projectInstallRun{files: []string{tt.marker}, autoConfirm: true})
+			projectDir, out, followUp, err := runProjectInstall(t, projectInstallRun{files: []string{tt.marker}, autoConfirm: true})
 
 			// Assert
 			if err != nil {
 				t.Fatalf("InstallOtelCollectorWithProject() error = %v", err)
 			}
-			if slug != tt.wantSlug {
-				t.Errorf("returned slug = %q, want %q", slug, tt.wantSlug)
+			wantFollowUp := installer.FollowUp{Title: "Instrument your " + tt.name + " app", URL: "https://dt-url.net/otel-" + tt.wantSlug}
+			if followUp != wantFollowUp {
+				t.Errorf("returned follow-up = %+v, want %+v", followUp, wantFollowUp)
 			}
 			for _, want := range []string{
 				fmt.Sprintf("%s project detected in %s (%s).", tt.name, projectDir, tt.marker),
@@ -538,14 +540,14 @@ func TestInstallOtelCollectorWithProject_UnsupportedMarker(t *testing.T) {
 
 func TestInstallOtelCollectorWithProject_UnsupportedMarkerDryRun(t *testing.T) {
 	// Act
-	_, out, slug, err := runProjectInstall(t, projectInstallRun{files: []string{"composer.json"}, dryRun: true})
+	_, out, followUp, err := runProjectInstall(t, projectInstallRun{files: []string{"composer.json"}, dryRun: true})
 
 	// Assert
 	if err != nil {
 		t.Fatalf("InstallOtelCollectorWithProject() error = %v", err)
 	}
-	if slug != "" {
-		t.Errorf("dry run returned slug %q, want empty", slug)
+	if !followUp.IsZero() {
+		t.Errorf("dry run returned follow-up %+v, want zero", followUp)
 	}
 	for _, want := range []string{"https://dt-url.net/otel-php", "no changes made"} {
 		if !strings.Contains(out, want) {
@@ -580,7 +582,7 @@ func TestInstallOtelCollectorWithProject_SupportedMarkerWins(t *testing.T) {
 	t.Cleanup(func() { createRuntimePlanFn = origCreatePlan })
 
 	// Act
-	_, out, slug, err := runProjectInstall(t, projectInstallRun{files: []string{"Gemfile", "package.json"}, autoConfirm: true})
+	_, out, followUp, err := runProjectInstall(t, projectInstallRun{files: []string{"Gemfile", "package.json"}, autoConfirm: true})
 
 	// Assert
 	if err != nil {
@@ -589,8 +591,129 @@ func TestInstallOtelCollectorWithProject_SupportedMarkerWins(t *testing.T) {
 	if plannedRuntime != "Node.js" {
 		t.Errorf("planned runtime = %q, want %q", plannedRuntime, "Node.js")
 	}
-	if slug != "" || strings.Contains(out, "Follow the instrumentation guide") {
-		t.Errorf("a supported runtime printed a guide (slug %q):\n%s", slug, out)
+	if strings.Contains(out, "Follow the instrumentation guide") {
+		t.Errorf("a supported runtime printed the Ruby guide:\n%s", out)
+	}
+	if followUp.Title != "Finish instrumenting your Node.js app" {
+		t.Errorf("follow-up = %+v, want the Node.js guide for the project without a plan", followUp)
+	}
+}
+
+func TestInstallOtelCollectorWithProject_ReturnsPlanFollowUp(t *testing.T) {
+	// Arrange
+	want := installer.FollowUp{Title: "Finish instrumenting your Go app", URL: "https://dt-url.net/otel-go"}
+	plan := &countingPlan{runtimeName: "Go", followUp: want}
+	origCreatePlan := createRuntimePlanFn
+	createRuntimePlanFn = func(_ detectedProject, _ int, _, _, _ string) InstrumentationPlan { return plan }
+	t.Cleanup(func() { createRuntimePlanFn = origCreatePlan })
+
+	// Act
+	_, _, got, err := runProjectInstall(t, projectInstallRun{files: []string{"go.mod"}, autoConfirm: true})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("InstallOtelCollectorWithProject() error = %v", err)
+	}
+	if plan.executes != 1 {
+		t.Errorf("Execute called %d times, want 1", plan.executes)
+	}
+	if got != want {
+		t.Errorf("returned follow-up = %+v, want %+v", got, want)
+	}
+}
+
+func TestInstallOtelCollectorWithProject_GoClientOnlyReturnsGoFollowUp(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.otelcFails["worker"] = true
+	plan, _ := newTwoServicePlan(t)
+	origCreatePlan := createRuntimePlanFn
+	createRuntimePlanFn = func(_ detectedProject, _ int, _, _, _ string) InstrumentationPlan { return plan }
+	t.Cleanup(func() { createRuntimePlanFn = origCreatePlan })
+	want := installer.FollowUp{Title: "Finish instrumenting your Go app", URL: "https://dt-url.net/otel-go"}
+
+	// Act
+	_, _, got, err := runProjectInstall(t, projectInstallRun{files: []string{"go.mod"}, autoConfirm: true})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("InstallOtelCollectorWithProject() error = %v", err)
+	}
+	if methods(plan)["worker"] != goMethodClientOnly {
+		t.Fatalf("worker method = %s, want %s", methods(plan)["worker"], goMethodClientOnly)
+	}
+	if got != want {
+		t.Errorf("returned follow-up = %+v, want %+v", got, want)
+	}
+}
+
+func TestInstallOtelCollectorWithProject_PythonPlanReturnsNoFollowUp(t *testing.T) {
+	// Arrange
+	plan := &countingPlan{runtimeName: "Python"}
+	origCreatePlan := createRuntimePlanFn
+	createRuntimePlanFn = func(_ detectedProject, _ int, _, _, _ string) InstrumentationPlan { return plan }
+	t.Cleanup(func() { createRuntimePlanFn = origCreatePlan })
+
+	// Act
+	_, _, got, err := runProjectInstall(t, projectInstallRun{files: []string{"app.py", "requirements.txt"}, autoConfirm: true})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("InstallOtelCollectorWithProject() error = %v", err)
+	}
+	if plan.executes != 1 {
+		t.Errorf("Execute called %d times, want 1", plan.executes)
+	}
+	if !got.IsZero() {
+		t.Errorf("returned follow-up = %+v, want zero", got)
+	}
+}
+
+func TestInstallOtelCollectorWithProject_MissingPlanFollowUp(t *testing.T) {
+	tests := []struct {
+		name   string
+		files  []string
+		dryRun bool
+		want   installer.FollowUp
+	}{
+		{
+			name:  "Python project without a plan",
+			files: []string{"requirements.txt"},
+			want:  installer.FollowUp{Title: "Finish instrumenting your Python app", URL: "https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/python-auto"},
+		},
+		{
+			name:  "Node.js project without a plan",
+			files: []string{"package.json"},
+			want:  installer.FollowUp{Title: "Finish instrumenting your Node.js app", URL: "https://docs.dynatrace.com/latest/ingest/opentelemetry/walkthroughs/nodejs"},
+		},
+		{
+			name:  "Go project without a plan",
+			files: []string{"go.mod"},
+		},
+		{
+			name:   "dry run",
+			files:  []string{"requirements.txt"},
+			dryRun: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			origCreatePlan := createRuntimePlanFn
+			createRuntimePlanFn = func(_ detectedProject, _ int, _, _, _ string) InstrumentationPlan { return nil }
+			t.Cleanup(func() { createRuntimePlanFn = origCreatePlan })
+
+			// Act
+			_, _, got, err := runProjectInstall(t, projectInstallRun{files: tt.files, autoConfirm: true, dryRun: tt.dryRun})
+
+			// Assert
+			if err != nil {
+				t.Fatalf("InstallOtelCollectorWithProject() error = %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("returned follow-up = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -1029,12 +1152,12 @@ func (p *recordingInstrumentationPlan) Runtime() string { return "Node.js" }
 
 func (p *recordingInstrumentationPlan) PrintPlanSteps() {}
 
-func (p *recordingInstrumentationPlan) Execute() error {
+func (p *recordingInstrumentationPlan) Execute() (installer.FollowUp, error) {
 	p.executed = true
 	if got, want := p.routeWrites(), len(grailSignals); got != want {
-		return fmt.Errorf("route writes before app instrumentation = %d, want %d", got, want)
+		return installer.FollowUp{}, fmt.Errorf("route writes before app instrumentation = %d, want %d", got, want)
 	}
-	return nil
+	return installer.FollowUp{}, nil
 }
 
 func TestInstallOtelCollectorWithProject_RoutesBeforeCollectorAndApp(t *testing.T) {
@@ -1993,10 +2116,10 @@ func TestInstallOtelCollectorWithProject_DotNet_ConfirmedInstallsThenLaunches(t 
 	ex := stubDotnetExecution(t)
 
 	// Act
-	var slug string
+	var followUp installer.FollowUp
 	var err error
 	out := captureAll(t, func() {
-		slug, err = InstallOtelCollectorWithProject("https://env.example.com", "tok", "dt0s16.test", projectDir, false)
+		followUp, err = InstallOtelCollectorWithProject("https://env.example.com", "tok", "dt0s16.test", projectDir, false)
 	})
 
 	// Assert
@@ -2009,8 +2132,8 @@ func TestInstallOtelCollectorWithProject_DotNet_ConfirmedInstallsThenLaunches(t 
 	if got := strings.Join(ex.trace, " "); !strings.Contains(got, "launch:Api") {
 		t.Errorf("the service was not launched: %q", got)
 	}
-	if slug != "" {
-		t.Errorf("manual slug = %q, want none: the ingest-watch footer must not repeat the walkthrough", slug)
+	if !followUp.IsZero() {
+		t.Errorf("follow-up = %+v, want zero: every service was launched", followUp)
 	}
 	if strings.Contains(out, "dt-url.net/otel-dotnet") {
 		t.Errorf("no walkthrough expected when every service was launched:\n%s", out)
@@ -2053,18 +2176,19 @@ func TestInstallOtelCollectorWithProject_DotNet_NothingInstrumentableGoesToManua
 	stubDotnetInstaller(t, fake)
 
 	// Act
-	var slug string
+	var followUp installer.FollowUp
 	var err error
 	out := captureAll(t, func() {
-		slug, err = InstallOtelCollectorWithProject("https://env.example.com", "tok", "dt0s16.test", projectDir, false)
+		followUp, err = InstallOtelCollectorWithProject("https://env.example.com", "tok", "dt0s16.test", projectDir, false)
 	})
 
 	// Assert
 	if err != nil {
 		t.Fatalf("manual outcome must succeed: %v", err)
 	}
-	if slug != "" || fake.installs != 0 || !*collectorRan {
-		t.Errorf("slug=%q installs=%d collectorRan=%v, want none, 0 and true", slug, fake.installs, *collectorRan)
+	wantFollowUp := installer.FollowUp{Title: "Finish instrumenting your .NET app", URL: "https://dt-url.net/otel-dotnet"}
+	if followUp != wantFollowUp || fake.installs != 0 || !*collectorRan {
+		t.Errorf("followUp=%+v installs=%d collectorRan=%v, want %+v, 0 and true", followUp, fake.installs, *collectorRan, wantFollowUp)
 	}
 	if !strings.Contains(out, "dt-url.net/otel-dotnet") {
 		t.Errorf("the manual outcome should show the walkthrough link:\n%s", out)

@@ -509,7 +509,7 @@ func TestExecute_TierSelection(t *testing.T) {
 			plan, root := newTwoServicePlan(t)
 
 			var err error
-			out := helpers.CaptureStdout(t, func() { err = plan.Execute() })
+			out := helpers.CaptureStdout(t, func() { _, err = plan.Execute() })
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v\n%s", err, tt.wantErr, out)
 			}
@@ -550,7 +550,7 @@ func TestExecute_LaunchOutcomes(t *testing.T) {
 		h.launchFails["worker"] = true
 		plan, _ := newTwoServicePlan(t)
 		var err error
-		helpers.CaptureStdout(t, func() { err = plan.Execute() })
+		helpers.CaptureStdout(t, func() { _, err = plan.Execute() })
 		if err != nil || len(h.launched) != 1 {
 			t.Fatalf("err=%v launched=%v: partial failure is not an error", err, h.launched)
 		}
@@ -560,7 +560,7 @@ func TestExecute_LaunchOutcomes(t *testing.T) {
 		h.launchFails["api"], h.launchFails["worker"] = true, true
 		plan, _ := newTwoServicePlan(t)
 		var err error
-		helpers.CaptureStdout(t, func() { err = plan.Execute() })
+		helpers.CaptureStdout(t, func() { _, err = plan.Execute() })
 		if err == nil {
 			t.Fatal("expected an error when no service started")
 		}
@@ -579,7 +579,7 @@ func TestExecute_StopsReplacedProcessesOnly(t *testing.T) {
 			{PID: 13, Command: filepath.Join(root, "bin", goBinaryName("api"))},
 		}
 	}
-	helpers.CaptureStdout(t, func() { _ = plan.Execute() })
+	helpers.CaptureStdout(t, func() { _, _ = plan.Execute() })
 	if got := h.stopped; len(got) != 3 || got[0] != 10 || got[1] != 11 || got[2] != 13 {
 		t.Fatalf("stopped = %v, want [10 11 13] (unrelated Go tools must stay running)", got)
 	}
@@ -589,7 +589,7 @@ func TestExecute_LaunchedEnvironment(t *testing.T) {
 	h := newHarness(t)
 	t.Setenv("DT_PLATFORM_TOKEN", "dt0s16.secret")
 	plan, _ := newTwoServicePlan(t)
-	helpers.CaptureStdout(t, func() { _ = plan.Execute() })
+	helpers.CaptureStdout(t, func() { _, _ = plan.Execute() })
 	joined := strings.Join(h.env["api"], "\n")
 	if !strings.Contains(joined, "OTEL_SERVICE_NAME=api") || !strings.Contains(joined, "OTEL_EXPORTER_OTLP_ENDPOINT="+testEndpoint) {
 		t.Fatalf("launched env incomplete: %s", joined)
@@ -613,7 +613,7 @@ func TestExecute_ManualPlan(t *testing.T) {
 	}
 
 	var err error
-	out := helpers.CaptureStdout(t, func() { err = plan.Execute() })
+	out := helpers.CaptureStdout(t, func() { _, err = plan.Execute() })
 	if err != nil {
 		t.Fatalf("manual outcome must succeed: %v", err)
 	}
@@ -630,6 +630,89 @@ func TestExecute_ManualPlan(t *testing.T) {
 	}
 	if _, statErr := os.Stat(filepath.Join(root, ".otel")); !os.IsNotExist(statErr) {
 		t.Fatal("manual plan must not create files")
+	}
+}
+
+func TestExecute_FollowUp(t *testing.T) {
+	goFollowUp := installer.FollowUp{Title: "Finish instrumenting your Go app", URL: "https://dt-url.net/otel-go"}
+	tests := []struct {
+		name         string
+		setup        func(h *executeHarness)
+		wantFollowUp installer.FollowUp
+		wantErr      bool
+	}{
+		{
+			name: "every service compile-time instrumented",
+		},
+		{
+			name:         "one service client-only",
+			setup:        func(h *executeHarness) { h.otelcFails["worker"] = true },
+			wantFollowUp: goFollowUp,
+		},
+		{
+			name:         "one service manual, the other launched",
+			setup:        func(h *executeHarness) { h.otelcFails["worker"] = true; h.fallbackFails["worker"] = true },
+			wantFollowUp: goFollowUp,
+		},
+		{
+			name: "every service fails both builds",
+			setup: func(h *executeHarness) {
+				h.otelcErr = errors.New("network")
+				h.fallbackFails["api"] = true
+				h.fallbackFails["worker"] = true
+			},
+			wantErr: true,
+		},
+		{
+			name:    "no service starts",
+			setup:   func(h *executeHarness) { h.launchFails["api"], h.launchFails["worker"] = true, true },
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if tt.setup != nil {
+				tt.setup(h)
+			}
+			plan, _ := newTwoServicePlan(t)
+
+			// Act
+			var followUp installer.FollowUp
+			var err error
+			helpers.CaptureStdout(t, func() { followUp, err = plan.Execute() })
+
+			// Assert
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if followUp != tt.wantFollowUp {
+				t.Errorf("follow-up = %+v, want %+v", followUp, tt.wantFollowUp)
+			}
+		})
+	}
+}
+
+func TestExecute_ManualPlanReturnsFollowUp(t *testing.T) {
+	// Arrange
+	newHarness(t)
+	root := newGoProject(t, map[string]string{"main.go": mainSrc})
+	stubGoToolchain(t, false)
+	plan := buildGoInstrumentationPlan(goDetected(root), testEndpoint)
+	want := installer.FollowUp{Title: "Finish instrumenting your Go app", URL: "https://dt-url.net/otel-go"}
+
+	// Act
+	var followUp installer.FollowUp
+	var err error
+	helpers.CaptureStdout(t, func() { followUp, err = plan.Execute() })
+
+	// Assert
+	if err != nil {
+		t.Fatalf("manual outcome must succeed: %v", err)
+	}
+	if followUp != want {
+		t.Errorf("follow-up = %+v, want %+v", followUp, want)
 	}
 }
 
@@ -674,7 +757,7 @@ func TestExecute_WorkspaceBuildsPerModule(t *testing.T) {
 	if plan == nil {
 		t.Fatal("no plan")
 	}
-	if err := plan.Execute(); err != nil {
+	if _, err := plan.Execute(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -711,7 +794,7 @@ func TestExecute_WorkspaceAllManualWhenPreflightFails(t *testing.T) {
 	}
 	plan := buildGoInstrumentationPlan(goDetected(root), testEndpoint)
 	var err error
-	out := helpers.CaptureStdout(t, func() { err = plan.Execute() })
+	out := helpers.CaptureStdout(t, func() { _, err = plan.Execute() })
 	var failed *installer.InstallFailedError
 	if !errors.As(err, &failed) {
 		t.Fatalf("a failed pre-flight must return a classified error, got %v", err)
@@ -746,7 +829,7 @@ func TestExecute_WorkspacePreflightRunsOnExecuteOnly(t *testing.T) {
 		t.Fatalf("pre-flight ran while planning: %v", listed)
 	}
 	var err error
-	out := helpers.CaptureStdout(t, func() { err = plan.Execute() })
+	out := helpers.CaptureStdout(t, func() { _, err = plan.Execute() })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -802,7 +885,7 @@ func TestExecute_AllManualLeavesNoArtifacts(t *testing.T) {
 	h := newHarness(t)
 	failAllBuilds(h)
 	plan, root := newTwoServicePlan(t)
-	helpers.CaptureStdout(t, func() { _ = plan.Execute() })
+	helpers.CaptureStdout(t, func() { _, _ = plan.Execute() })
 	if _, err := os.Stat(filepath.Join(root, ".otel")); !os.IsNotExist(err) {
 		t.Fatalf(".otel must be removed when every service is manual, stat err = %v", err)
 	}
@@ -813,7 +896,7 @@ func TestExecute_AllManualKeepsSiblingsInOtelDir(t *testing.T) {
 	failAllBuilds(h)
 	plan, root := newTwoServicePlan(t)
 	writeTree(t, root, map[string]string{".otel/other/keep.txt": "x"})
-	helpers.CaptureStdout(t, func() { _ = plan.Execute() })
+	helpers.CaptureStdout(t, func() { _, _ = plan.Execute() })
 	if _, err := os.Stat(goOtelDir(root)); !os.IsNotExist(err) {
 		t.Fatal(".otel/go must be removed")
 	}
@@ -827,7 +910,7 @@ func TestExecute_AllManualKeepsEarlierInstall(t *testing.T) {
 	failAllBuilds(h)
 	plan, root := newTwoServicePlan(t)
 	writeTree(t, root, map[string]string{".otel/go/" + goMarkerFile: "{}\n", ".otel/go/bin/api": "bin"})
-	helpers.CaptureStdout(t, func() { _ = plan.Execute() })
+	helpers.CaptureStdout(t, func() { _, _ = plan.Execute() })
 	for _, f := range []string{goMarkerFile, "bin/api"} {
 		if _, err := os.Stat(filepath.Join(goOtelDir(root), filepath.FromSlash(f))); err != nil {
 			t.Fatalf("%s of an earlier install must stay: %v", f, err)
@@ -840,7 +923,7 @@ func TestExecute_AllManualKeepsModguardBackup(t *testing.T) {
 	failAllBuilds(h)
 	plan, root := newTwoServicePlan(t)
 	writeTree(t, root, map[string]string{".otel/go/modguard/go.mod": "module x\n"})
-	helpers.CaptureStdout(t, func() { _ = plan.Execute() })
+	helpers.CaptureStdout(t, func() { _, _ = plan.Execute() })
 	if _, err := os.Stat(filepath.Join(goOtelDir(root), goModguardDirName, "go.mod")); err != nil {
 		t.Fatalf("go.mod backup must stay: %v", err)
 	}
@@ -851,7 +934,7 @@ func TestExecute_PartialSuccessKeepsMarker(t *testing.T) {
 	h.otelcFails["worker"] = true
 	h.fallbackFails["worker"] = true
 	plan, root := newTwoServicePlan(t)
-	helpers.CaptureStdout(t, func() { _ = plan.Execute() })
+	helpers.CaptureStdout(t, func() { _, _ = plan.Execute() })
 	if _, err := os.Stat(filepath.Join(goOtelDir(root), goMarkerFile)); err != nil {
 		t.Fatalf("module with a built service needs its marker: %v", err)
 	}
