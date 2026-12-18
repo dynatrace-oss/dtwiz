@@ -42,6 +42,9 @@ type Session struct {
 	LoggedInAt time.Time
 	// ServiceUser is the UUID of dtwiz's service user, or "" before provisioning.
 	ServiceUser string
+	// ServiceUserName is its display name, or "" for a service user created
+	// before dtwiz stored names.
+	ServiceUserName string
 	// Reused is true when Login found a working session and did not open the browser.
 	Reused bool
 }

@@ -66,7 +66,7 @@ func TestAuthLogoutCmd_ProvisionedToken_NamesServiceUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("logout: %v", err)
 	}
-	if !strings.Contains(out, "delete service user test-user") {
+	if !strings.Contains(out, "delete the platform tokens of service user dtwiz-service-user in") {
 		t.Errorf("logout does not say how to revoke the token:\n%s", out)
 	}
 }

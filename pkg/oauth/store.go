@@ -38,6 +38,8 @@ type record struct {
 	// ServiceUser is the UUID of the service user dtwiz created. The tenant
 	// API can't list service users, so dtwiz has to remember it.
 	ServiceUser string `json:"service_user,omitempty"`
+	// ServiceUserName is the service user's display name, for dtwiz status.
+	ServiceUserName string `json:"service_user_name,omitempty"`
 	// ServiceUserGroup is the service user's group, which policies bind to.
 	ServiceUserGroup string `json:"service_user_group,omitempty"`
 	// TokenVersion is the TokenScopesVersion of the stored platform token, or
@@ -47,10 +49,11 @@ type record struct {
 
 func (r *record) session() *Session {
 	return &Session{
-		Environment: r.Environment,
-		Scopes:      slices.Clone(r.Scopes),
-		LoggedInAt:  r.LoggedInAt,
-		ServiceUser: r.ServiceUser,
+		Environment:     r.Environment,
+		Scopes:          slices.Clone(r.Scopes),
+		LoggedInAt:      r.LoggedInAt,
+		ServiceUser:     r.ServiceUser,
+		ServiceUserName: r.ServiceUserName,
 	}
 }
 
@@ -67,6 +70,7 @@ type serviceUser struct {
 	Environment string `json:"environment"`
 	UUID        string `json:"uuid"`
 	Group       string `json:"group"`
+	Name        string `json:"name,omitempty"`
 }
 
 // keepServiceUser remembers r's service user after r is removed.
@@ -75,7 +79,7 @@ func (ix *index) keepServiceUser(r *record) {
 		return
 	}
 	ix.takeServiceUser(r.Environment)
-	ix.LoggedOut = append(ix.LoggedOut, serviceUser{Environment: r.Environment, UUID: r.ServiceUser, Group: r.ServiceUserGroup})
+	ix.LoggedOut = append(ix.LoggedOut, serviceUser{Environment: r.Environment, UUID: r.ServiceUser, Group: r.ServiceUserGroup, Name: r.ServiceUserName})
 }
 
 // takeServiceUser returns and forgets the service user kept for
