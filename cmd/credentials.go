@@ -86,8 +86,11 @@ func statusCredential() (envURL, token, source string) {
 		return envURL, "", ""
 	}
 	t, err := oauth.StoredPlatformToken(installer.AppsURL(loginEnv))
-	if err != nil {
+	if errors.Is(err, oauth.ErrNoSession) {
 		return loginEnv, "", "dtwiz login (no platform token yet; the next command creates one)"
+	}
+	if err != nil {
+		return loginEnv, "", fmt.Sprintf("dtwiz login (can't read the stored platform token: %v)", err)
 	}
 	return loginEnv, t.Token, fmt.Sprintf("dtwiz login (service user %s, the token doesn't expire)", serviceUserLabel(t.ServiceUserName, t.ServiceUser))
 }

@@ -3,6 +3,9 @@ package cmd
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -243,6 +246,37 @@ func TestStatusCredential_LoggedInWithoutToken_CreatesNothing(t *testing.T) {
 	// Assert
 	if token != "" || !strings.Contains(source, "no platform token yet") {
 		t.Errorf("got (%q, %q), want no token and a note that none exists yet", token, source)
+	}
+}
+
+func TestStatusCredential_StoredTokenUnreadable_ShowsError(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	var tokenFile string
+	_ = filepath.WalkDir(os.Getenv("HOME"), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && strings.HasSuffix(path, ".platform-token") {
+			tokenFile = path
+		}
+		return nil
+	})
+	if tokenFile == "" {
+		t.Fatal("no stored platform token file")
+	}
+	// A directory in place of the file makes reading it fail with an error
+	// other than "not found".
+	if err := os.Remove(tokenFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(tokenFile, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, token, source := statusCredential()
+
+	// Assert
+	if token != "" || !strings.Contains(source, "can't read the stored platform token") {
+		t.Errorf("got (%q, %q), want no token and the read error", token, source)
 	}
 }
 
