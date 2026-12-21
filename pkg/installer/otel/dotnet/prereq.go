@@ -12,18 +12,20 @@ import (
 )
 
 // MinRuntimeMajor is the lowest modern .NET major the upstream
-// instrumentation attaches to (its native profiler logs "Not supported .NET
-// version (lower than 10.0)" and the startup hook refuses to load on older
-// runtimes, in release 1.20.0). The services still start, uninstrumented, so
-// the check has to happen before launching. The scheduled workflow
+// instrumentation attaches to, up to MinRuntimeReviewedRelease. On older
+// runtimes its native profiler logs "Not supported .NET version (lower than
+// 10.0)" and the startup hook refuses to load (first seen in release 1.20.0).
+// The services still start, uninstrumented, so the check has to happen before
+// launching. The scheduled workflow
 // .github/workflows/dotnet-instrumentation-minimum.yml opens an issue when
 // upstream publishes a release newer than MinRuntimeReviewedRelease.
 const MinRuntimeMajor = 10
 
 // MinRuntimeReviewedRelease is the latest upstream release whose notes
-// were checked for a change of the minimum runtime. After reviewing a newer
-// release (and updating MinRuntimeMajor if needed), bump this tag.
-const MinRuntimeReviewedRelease = "v1.20.0"
+// were checked for a change of the minimum runtime; MinRuntimeMajor holds for
+// every release up to this one. After reviewing a newer release (and updating
+// MinRuntimeMajor if needed), bump this tag.
+const MinRuntimeReviewedRelease = "v1.21.0"
 
 // DownloadURL is where users get .NET when it is missing.
 const DownloadURL = "https://dotnet.microsoft.com/download"
