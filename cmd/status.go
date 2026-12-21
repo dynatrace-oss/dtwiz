@@ -41,13 +41,8 @@ var statusCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		display.Header("Connection Status")
 
-		envURL := environmentHint()
-		platformTok := platformToken()
+		envURL, platformTok, source := statusCredential()
 		accessTok := accessToken()
-		source := ""
-		if featureflags.IsEnabled(featureflags.OAuthLogin) {
-			envURL, platformTok, source = statusCredential()
-		}
 
 		if envURL == "" {
 			display.PrintStatusLine(envLabel, "✗ not set (use --environment or DT_ENVIRONMENT)", display.ColorError)

@@ -305,6 +305,20 @@ func TestCheckCloudConnections_LoggedInWithoutToken_CreatesNothing(t *testing.T)
 	}
 }
 
+func TestStatusCredential_FlagOff_IgnoresLogin(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	featureflags.SetCLIOverrideForTest(t, featureflags.OAuthLogin, false)
+
+	// Act
+	_, token, source := statusCredential()
+
+	// Assert
+	if token != "" || source != "" {
+		t.Errorf("got (%q, %q), want no token and no source", token, source)
+	}
+}
+
 func TestStatusCredential_NothingConfigured_NoSource(t *testing.T) {
 	// Arrange
 	featureflags.SetCLIOverrideForTest(t, featureflags.OAuthLogin, true)

@@ -71,11 +71,14 @@ func provisioningNotAllowed() string {
 const provisioningNotAllowedHint = "Ask an admin for them, or create a token in the QuickStart app and pass it with --platform-token or DT_PLATFORM_TOKEN."
 
 // statusCredential returns the environment and platform token dtwiz status
-// checks, and the credential source it names. It reads dtwiz's stored token
-// but never creates one. source is "" when no credential is configured.
+// checks, and the credential source it names. With the oauth-login flag on, it
+// also reads dtwiz's stored token, but never creates one. source is "" when no
+// credential is configured, and always with the flag off.
 func statusCredential() (envURL, token, source string) {
 	envURL, token = environmentHint(), platformToken()
 	switch {
+	case !featureflags.IsEnabled(featureflags.OAuthLogin):
+		return envURL, token, ""
 	case platformTokenFlag != "":
 		return envURL, token, "--platform-token"
 	case token != "":
