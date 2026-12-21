@@ -44,7 +44,7 @@ func TestClassifyError(t *testing.T) {
 			name:      "nil error → unknown_error fallback",
 			err:       nil,
 			wantType:  installer.ErrTypeUnknownError,
-			wantAttrs: map[string]string{"unknown.reason": "nil_error"},
+			wantAttrs: map[string]string{"unknown.reason": "error_is_nil"},
 		},
 		{
 			name:     "ErrInstallCancelled → user_cancelled",
