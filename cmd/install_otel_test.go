@@ -189,6 +189,59 @@ func TestInstallOtelCmd_RuntimeWithoutProjectFailsBeforeCredentials(t *testing.T
 	}
 }
 
+func TestRuntimeFlagError_ClassifiedAsConfigError(t *testing.T) {
+	tests := []struct {
+		name      string
+		err       error
+		wantField string
+	}{
+		{"runtime without project", otel.ErrRuntimeRequiresProject, "project"},
+		{"more than one value", otel.ErrRuntimeSingleValue, "runtime"},
+		{"unknown runtime", &otel.UnknownRuntimeError{Value: "ruby", Valid: otel.ActiveRuntimeIDs()}, "runtime"},
+		{"project path not found", errors.New("project path not found: ./nope"), "runtime"},
+		{"no markers for the runtime", errors.New("no python project markers in ./web"), "runtime"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			errType, attrs := selfmonitoring.ClassifyError(runtimeFlagError(tt.err))
+
+			// Assert
+			if errType != installer.ErrTypeConfigError {
+				t.Errorf("error type = %q, want %q", errType, installer.ErrTypeConfigError)
+			}
+			if attrs["config.missing_fields"] != tt.wantField {
+				t.Errorf("attrs = %v, want config.missing_fields=%s", attrs, tt.wantField)
+			}
+		})
+	}
+}
+
+func TestInstallOtelCmd_RuntimeErrorReportedAsConfigError(t *testing.T) {
+	// Arrange
+	events := captureEvents(t)
+	withCleanCredentialFlags(t)
+	origProject, origRuntime := otelProject, otelRuntime
+	t.Cleanup(func() { otelProject, otelRuntime = origProject, origRuntime })
+	otelProject, otelRuntime = t.TempDir(), "ruby"
+
+	// Act
+	err := installOtelCmd.RunE(installOtelCmd, nil)
+
+	// Assert
+	var unknown *otel.UnknownRuntimeError
+	if !errors.As(err, &unknown) {
+		t.Fatalf("error = %v, want the original unknown runtime error", err)
+	}
+	if len(*events) != 1 {
+		t.Fatalf("expected one event, got %+v", *events)
+	}
+	event := (*events)[0]
+	if event.StepID != selfmonitoring.StepFailed || event.Err != string(installer.ErrTypeConfigError) || event.ExtraProps["config.missing_fields"] != "runtime" {
+		t.Errorf("event = %+v, want failed config_error with config.missing_fields=runtime", event)
+	}
+}
+
 func TestInstallOtelCmd_RuntimeHelpListsAllRuntimes(t *testing.T) {
 	// Arrange
 	captureEvents(t)

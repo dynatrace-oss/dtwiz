@@ -52,16 +52,16 @@ The examples on the following pages omit `event.name`, which equals the event ti
 
 ## Pages
 
-| Page                                  | Contents                                                           |
-| ------------------------------------- | ------------------------------------------------------------------ |
-| [Install scripts](install-scripts.md) | Events of `install.sh` and `install.ps1`                           |
-| [setup](setup.md)                     | The `dtwiz setup` wizard, from analysis to install                 |
-| [install](install.md)                 | `dtwiz install <method>`, including feature outcomes and work time |
-| [update](update.md)                   | `dtwiz update <method>`                                            |
-| [uninstall](uninstall.md)             | `dtwiz uninstall <method>`                                         |
-| [watch](watch.md)                     | Watch sessions and time to first data                              |
-| [Other commands](other-commands.md)   | Help, `analyze`, `recommend`, `status`, `version`                  |
-| [Errors](errors.md)                   | Error categories and their extra properties                        |
-| [Request headers](request-headers.md) | The compact copy of each event in the HTTP headers                 |
-| [Sample queries](queries.md)          | DQL queries for common questions                                   |
-| [Older versions](older-versions.md)   | How install events looked up to 1.13.0                             |
+| Page                                  | Contents                                                              |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| [Install scripts](install-scripts.md) | Events of `install.sh` and `install.ps1`                              |
+| [setup](setup.md)                     | The `dtwiz setup` wizard, from analysis to install                    |
+| [install](install.md)                 | `dtwiz install <method>`, including feature outcomes and work time    |
+| [update](update.md)                   | `dtwiz update <method>`                                               |
+| [uninstall](uninstall.md)             | `dtwiz uninstall <method>`                                            |
+| [watch](watch.md)                     | Watch sessions and time to first data                                 |
+| [Other commands](other-commands.md)   | Help, `analyze`, `analyze projects`, `recommend`, `status`, `version` |
+| [Errors](errors.md)                   | Error categories and their extra properties                           |
+| [Request headers](request-headers.md) | The compact copy of each event in the HTTP headers                    |
+| [Sample queries](queries.md)          | DQL queries for common questions                                      |
+| [Older versions](older-versions.md)   | How install events looked up to 1.13.0                                |

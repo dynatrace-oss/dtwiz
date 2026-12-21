@@ -78,6 +78,7 @@ var subShortMap = map[string]string{
 	"login":          "lgi",
 	"logout":         "lgo",
 	"status":         "sta",
+	"projects":       "prj",
 }
 
 // optShortMap abbreviates setup menu options for the User-Agent header.

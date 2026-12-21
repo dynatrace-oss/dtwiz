@@ -116,6 +116,8 @@ The domain returns typed errors so `cmd` stays free of message logic:
 
 Cobra prints returned errors to stderr and `cmd.Execute()` exits 1, which yields the spec's exit codes without extra handling.
 
+For self-monitoring, `install otel` reports a rejected `--runtime` or `--project` value with a separate telemetry error, `runtimeFlagError(err)` in `cmd/install_otel.go`: `&installer.ConfigError{MissingFields: []string{"project"}}` for `--runtime` without `--project`, and `MissingFields: []string{"runtime"}` for every other `ResolveProjectRuntime` error. The failed event is then `config_error`, like an invalid menu selection in `setup`; the error returned to the user stays the original one. *Alternatives:* an entry for the `otel` error types in `selfmonitoring.ClassifyError` (rejected: it makes the generic `selfmonitoring` package depend on `pkg/installer/otel`); an `Unwrap` on `UnknownRuntimeError` that returns a `ConfigError` (rejected: it covers only one of the five errors, since the sentinel and `fmt.Errorf` errors stay `unknown_error`, and it states a cause that does not exist). `analyze projects` sends only the completed event without a classification, like `analyze`, so it needs no mapping.
+
 ### D6: `install otel --runtime`
 
 - `cmd/install_otel.go` adds `--runtime` to `installOtelCmd` only (not to `otel-python`, `otel-node`, `otel-java`, `otel-go` or `otel-dotnet`, whose runtime is implied).

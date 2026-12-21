@@ -24,7 +24,7 @@ var installOtelCmd = &cobra.Command{
 		// Validated before credentials so a wrong flag fails fast.
 		runtimeID, err := otel.ResolveProjectRuntime(otelProject, otelRuntime)
 		if err != nil {
-			fireSelfMonitoringEventWithError(buildEventParams(cmd, selfmonitoring.StepFailed), err)
+			fireSelfMonitoringEventWithError(buildEventParams(cmd, selfmonitoring.StepFailed), runtimeFlagError(err))
 			return err
 		}
 		envURL, accessTok, platformTok, err := getDtEnvironment()
@@ -51,6 +51,17 @@ var installOtelCmd = &cobra.Command{
 		}
 		return nil
 	},
+}
+
+// runtimeFlagError is the telemetry error for a --runtime or --project value that
+// ResolveProjectRuntime rejects. It is a user input problem, so it is reported as
+// config_error; the error shown to the user stays the original one.
+func runtimeFlagError(err error) error {
+	field := "runtime"
+	if errors.Is(err, otel.ErrRuntimeRequiresProject) {
+		field = "project"
+	}
+	return &installer.ConfigError{MissingFields: []string{field}}
 }
 
 // finishStandaloneOtelInstall is the shared tail of the standalone otel-<lang> handlers:
