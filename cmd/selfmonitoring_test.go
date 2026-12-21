@@ -47,9 +47,9 @@ func TestFireSelfMonitoringEventWithError_setsErrAndAttrs(t *testing.T) {
 			wantAttrs: map[string]string{"config.missing_fields": "DT_ENVIRONMENT"},
 		},
 		{
-			name:    "unknown error falls back to install_failed",
+			name:    "unrecognised error falls back to unknown_error",
 			err:     errors.New("something went wrong"),
-			wantErr: string(installer.ErrTypeInstallFailed),
+			wantErr: string(installer.ErrTypeUnknownError),
 		},
 	}
 
@@ -408,8 +408,8 @@ func TestInstallEvents_FailureBeforeWorkSendsOnlyFailed(t *testing.T) {
 	fireInstallEvents(installOneAgentCmd, errors.New("boom"))
 
 	assertSteps(t, captured, selfmonitoring.StepFailed)
-	if p := (*captured)[0]; p.Err != "install_failed" {
-		t.Errorf("Err = %q, want install_failed", p.Err)
+	if p := (*captured)[0]; p.Err != "unknown_error" {
+		t.Errorf("Err = %q, want unknown_error", p.Err)
 	}
 }
 

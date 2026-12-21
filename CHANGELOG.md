@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With the `oauth-login` flag, `dtwiz auth login` also creates dtwiz's platform token, as the QuickStart app does: a service user with the DtWiz Ingestion User policy and a token with the README's scope list, stored next to the session. Commands don't use it yet.
 - `dtwiz install otel-go` and `dtwiz install otel-dotnet` instrument a Go or .NET project against the existing OTel Collector, without installing or restarting it. Like the other `otel-<language>` commands they accept `--project`, `--service-name`, `--dry-run` and `--yes`.
 
+- Self-monitoring: failures that no error category recognises are now reported as `unknown_error` instead of `install_failed`, so they can be told apart from failed install steps. The error message is not sent, because it can contain paths and hostnames.
+
 ### Fixed
 
 - `dtwiz install otel-node` now watches for the first ingested data after a successful install, as `otel-python` and `otel-java` do.

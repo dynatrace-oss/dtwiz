@@ -71,6 +71,7 @@ func TestShortErr(t *testing.T) {
 		installer.ErrTypeNetworkError:        "net",
 		installer.ErrTypeInstallFailed:       "ifl",
 		installer.ErrTypePlatformUnsupported: "plt",
+		installer.ErrTypeUnknownError:        "unk",
 	}
 
 	for errType, code := range want {

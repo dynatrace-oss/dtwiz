@@ -17,6 +17,7 @@ const (
 	ErrTypeNetworkError        ErrorType = "network_error"
 	ErrTypeInstallFailed       ErrorType = "install_failed"
 	ErrTypePlatformUnsupported ErrorType = "platform_unsupported"
+	ErrTypeUnknownError        ErrorType = "unknown_error"
 )
 
 // ErrPlatformUnsupported is returned when the current OS or architecture is not supported.
