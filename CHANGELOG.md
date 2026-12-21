@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-21
+
 ### Added
 
 - `oauth-login` feature flag (`--oauth-login` or `DTWIZ_OAUTH_LOGIN=true`, off by default) gating `dtwiz auth login`, `auth logout` and `auth status`: a browser login with dtwiz's own OAuth client. The session is kept in dtwiz's config, with the refresh token in the OS keyring, or in a file only the user can read with `DTWIZ_TOKEN_STORAGE=file`. dtctl's config is read only to suggest the environment.
@@ -14,15 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dtwiz install otel-go` and `dtwiz install otel-dotnet` instrument a Go or .NET project against the existing OTel Collector, without installing or restarting it. Like the other `otel-<language>` commands they accept `--project`, `--service-name`, `--dry-run` and `--yes`.
 - Self-monitoring: failures that no error category recognises are now reported as `unknown_error` instead of `install_failed`, so they can be told apart from failed install steps.
 
-### Fixed
-
-- `dtwiz install otel-node` now watches for the first ingested data after a successful install, as `otel-python` and `otel-java` do.
-
 ### Changed
 
 - The project prompt of `dtwiz install otel` and `dtwiz setup` lists C++, Elixir, Erlang, PHP, Ruby and Rust with the link to each instrumentation guide, and states that dtwiz cannot instrument these languages automatically. Selecting one prints the guide link right away, so it is shown in dry runs and cancelled installs too.
 - **Breaking:** `dtwiz install otel --project <path>` on a PHP, Ruby, Rust, Elixir or Erlang project prints the language's instrumentation guide and installs the OTel Collector without instrumentation, exiting with code 0. It used to fail with `could not detect runtime from project path` and exit code 1. A directory with no known project now fails with `no project found in <path>`.
 - After `dtwiz setup`, `dtwiz install otel` and the standalone `dtwiz install otel-<language>` commands, the post-install watch footer repeats the guide link of the runtime (for example `Finish instrumenting your Go app`) when part of the project is left to you: Go services that are manual or have client-only instrumentation, .NET services that are skipped, Python services without framework instrumentations, Java submodules without a runnable entrypoint, and, in `setup` and `install otel`, a Python or Node.js project without an entrypoint. The link used to be shown only before the watch started, which pushed it out of view.
+
+### Fixed
+
+- `dtwiz install otel-node` now watches for the first ingested data after a successful install, as `otel-python` and `otel-java` do.
 
 ## [1.18.1] - 2026-12-10
 
@@ -758,7 +760,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bootstrap install scripts (`scripts/install.sh`, `scripts/install.ps1`)
 - Embedded Go templates for Dynakube CR, OTel Collector config, and AWS config
 
-[Unreleased]: https://github.com/dynatrace-oss/dtwiz/compare/v1.18.1...HEAD
+[Unreleased]: https://github.com/dynatrace-oss/dtwiz/compare/v1.19.0...HEAD
+[1.19.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.18.1...v1.19.0
 [1.18.1]: https://github.com/dynatrace-oss/dtwiz/compare/v1.18.0...v1.18.1
 [1.18.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/dynatrace-oss/dtwiz/compare/v1.16.0...v1.17.0
