@@ -8,6 +8,7 @@ import (
 
 	"github.com/dynatrace-oss/dtctl/sdk/session"
 
+	"github.com/dynatrace-oss/dtwiz/pkg/analyzer"
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/oauth"
 )
@@ -242,6 +243,31 @@ func TestStatusCredential_LoggedInWithoutToken_CreatesNothing(t *testing.T) {
 	// Assert
 	if token != "" || !strings.Contains(source, "no platform token yet") {
 		t.Errorf("got (%q, %q), want no token and a note that none exists yet", token, source)
+	}
+}
+
+func TestCheckCloudConnections_LoggedInWithoutToken_CreatesNothing(t *testing.T) {
+	// Arrange
+	featureflags.SetCLIOverrideForTest(t, featureflags.OAuthLogin, true)
+	isolateAuth(t)
+	stubOAuthLoginIAM(t, true)
+	_ = logInForTest(t, testEnv)
+	clearPlatformToken(t)
+	newOAuthLoginClient = func() *oauth.Client {
+		t.Fatal("the cloud connection check created an OAuth client")
+		return nil
+	}
+	info := &analyzer.SystemInfo{
+		Azure: &analyzer.AzureInfo{Available: true},
+		GCP:   &analyzer.GCPInfo{Available: true},
+	}
+
+	// Act
+	checkCloudConnections(info)
+
+	// Assert
+	if info.AzureConfigured || info.GCPConfigured {
+		t.Errorf("got Azure %v, GCP %v, want both unchecked", info.AzureConfigured, info.GCPConfigured)
 	}
 }
 

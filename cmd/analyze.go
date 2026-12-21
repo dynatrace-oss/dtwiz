@@ -54,27 +54,39 @@ func analyzeSystem() (*analyzer.SystemInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	if envURL, _, platformTok, credErr := getDtEnvironment(); credErr == nil {
-		var checks []func() error
-		if info.Azure != nil && info.Azure.Available {
-			checks = append(checks, func() error {
-				exists, err := azure.ConnectionExists(envURL, platformTok)
-				info.AzureConfigured = exists
-				return err
-			})
-		}
-		if info.GCP != nil && info.GCP.Available {
-			checks = append(checks, func() error {
-				exists, err := gcp.ConnectionExists(envURL, platformTok)
-				info.GCPConfigured = exists
-				return err
-			})
-		}
-		if len(checks) > 0 {
-			if err := installer.RunConcurrently(checks...); err != nil {
-				logger.Debug("connection existence check failed, assuming not configured", "err", err)
-			}
-		}
-	}
+	checkCloudConnections(info)
 	return info, nil
+}
+
+// checkCloudConnections records whether the Azure and GCP environments found on
+// this machine are already connected to Dynatrace. It reads credentials the way
+// dtwiz status does and never creates dtwiz's platform token, because analyze,
+// recommend, setup and status call it only to look. Without a token it skips
+// the checks.
+func checkCloudConnections(info *analyzer.SystemInfo) {
+	if !info.AzureDetected() && !info.GCPDetected() {
+		return
+	}
+	envURL, platformTok, _ := statusCredential()
+	if envURL == "" || platformTok == "" {
+		return
+	}
+	var checks []func() error
+	if info.AzureDetected() {
+		checks = append(checks, func() error {
+			exists, err := azure.ConnectionExists(envURL, platformTok)
+			info.AzureConfigured = exists
+			return err
+		})
+	}
+	if info.GCPDetected() {
+		checks = append(checks, func() error {
+			exists, err := gcp.ConnectionExists(envURL, platformTok)
+			info.GCPConfigured = exists
+			return err
+		})
+	}
+	if err := installer.RunConcurrently(checks...); err != nil {
+		logger.Debug("connection existence check failed, assuming not configured", "err", err)
+	}
 }
