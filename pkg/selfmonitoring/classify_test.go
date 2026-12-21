@@ -41,9 +41,10 @@ func TestClassifyError(t *testing.T) {
 		wantAttrs map[string]string
 	}{
 		{
-			name:     "nil error → install_failed fallback",
-			err:      nil,
-			wantType: installer.ErrTypeInstallFailed,
+			name:      "nil error → unknown_error fallback",
+			err:       nil,
+			wantType:  installer.ErrTypeUnknownError,
+			wantAttrs: map[string]string{"unknown.reason": "error_is_nil"},
 		},
 		{
 			name:     "ErrInstallCancelled → user_cancelled",
@@ -104,9 +105,10 @@ func TestClassifyError(t *testing.T) {
 			wantAttrs: map[string]string{"install.step": "download"},
 		},
 		{
-			name:     "unknown error → install_failed fallback",
-			err:      errors.New("some unexpected error"),
-			wantType: installer.ErrTypeInstallFailed,
+			name:      "unrecognised error → unknown_error fallback without message",
+			err:       errors.New("some unexpected error"),
+			wantType:  installer.ErrTypeUnknownError,
+			wantAttrs: map[string]string{"unknown.reason": "unmatched", "unknown.error_type": "*errors.errorString"},
 		},
 		{
 			name:      "wrapped AuthError is detected via errors.As",

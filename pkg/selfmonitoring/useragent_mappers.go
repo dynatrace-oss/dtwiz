@@ -32,6 +32,7 @@ var errShortMap = map[string]string{
 	string(installer.ErrTypeNetworkError):        "net",
 	string(installer.ErrTypeInstallFailed):       "ifl",
 	string(installer.ErrTypePlatformUnsupported): "plt",
+	string(installer.ErrTypeUnknownError):        "unk",
 }
 
 // distroShortMap abbreviates Kubernetes distribution names for the User-Agent header.
