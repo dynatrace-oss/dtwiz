@@ -214,7 +214,7 @@ Each package has a single responsibility. Before adding a file to an existing pa
 
 ### Testing
 
-When writing or updating tests, read [docs/contributing/testing.md](docs/contributing/testing.md) first. It defines test naming, structure (Arrange / Act / Assert), mocking helpers, and integration test setup.
+When writing or updating tests, read [docs/contributing/testing.md](docs/contributing/testing.md) first. It defines test naming, structure (Arrange / Act / Assert), assertions (testify), mocking helpers, and integration test setup.
 
 ### Error handling
 
