@@ -29,7 +29,7 @@
 
 ## 7. Integration check
 
-- [ ] 7.1 Run `make test` and `make lint`. On a snapshot build with `DTWIZ_OAUTH_LOGIN=true`, run `dtwiz auth login`, `dtwiz status`, a dry-run install, then `dtwiz auth logout`, on macOS and Linux. Confirm dtctl's config is unchanged, the service user and token appear in the UI, and a second install reuses the token.
+- [x] 7.1 Run `make test` and `make lint`. On a snapshot build with `DTWIZ_OAUTH_LOGIN=true`, run `dtwiz auth login`, `dtwiz status`, a dry-run install, then `dtwiz auth logout`, on macOS and Linux. Confirm dtctl's config is unchanged, the service user and token appear in the UI, and a second install reuses the token. Done on 2026-12-16 on a dev tenant, macOS and Linux, with file storage.
 - [x] 7.2 Document `auth`, the flag and the credential order in `README.md`, and add an `[Unreleased]` CHANGELOG entry.
 
 ## Workflow follow-up
