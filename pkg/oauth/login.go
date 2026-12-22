@@ -83,7 +83,7 @@ func (c *Client) Login(ctx context.Context, environment string) (*Session, error
 	if old != nil {
 		// The service user and its token belong to the environment, not to
 		// the login, so a new login keeps them.
-		r.ServiceUser, r.ServiceUserGroup = old.ServiceUser, old.ServiceUserGroup
+		r.ServiceUser, r.ServiceUserGroup, r.ServiceUserName = old.ServiceUser, old.ServiceUserGroup, old.ServiceUserName
 		r.TokenVersion = old.TokenVersion
 		if old.Storage != r.Storage {
 			if err := deleteSecrets(old); err != nil {
@@ -92,7 +92,7 @@ func (c *Client) Login(ctx context.Context, environment string) (*Session, error
 			r.TokenVersion = 0
 		}
 	} else if u := ix.takeServiceUser(environment); u != nil {
-		r.ServiceUser, r.ServiceUserGroup = u.UUID, u.Group
+		r.ServiceUser, r.ServiceUserGroup, r.ServiceUserName = u.UUID, u.Group, u.Name
 	}
 	if err := saveSecret(&r, secretRefreshToken, tokens.RefreshToken); err != nil {
 		return nil, fmt.Errorf("store the session: %w", err)

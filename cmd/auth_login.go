@@ -74,16 +74,15 @@ iam:service-users:use and iam:bindings:write permissions.`,
 func provisionToken(ctx context.Context, client *oauth.Client, environment string) error {
 	t, err := client.PlatformToken(ctx, environment)
 	if errors.Is(err, oauth.ErrProvisioningNotAllowed) {
-		display.PrintlnColored(display.ColorWarning, "⚠ dtwiz can't create its platform token: your user needs the %s permissions.",
-			strings.Join(oauth.ProvisioningPermissions, ", "))
-		display.PrintlnColored(display.ColorWarning, "  Ask an admin for them, or create a token in the QuickStart app and pass it with --platform-token or DT_PLATFORM_TOKEN.")
+		display.PrintlnColored(display.ColorWarning, "⚠ %s", provisioningNotAllowed())
+		display.PrintlnColored(display.ColorWarning, "  %s", provisioningNotAllowedHint)
 		return err
 	}
 	if err != nil {
 		return fmt.Errorf("create dtwiz's platform token: %w", err)
 	}
 	if t.Created {
-		display.Println("Created dtwiz's platform token for service user %s.", t.ServiceUser)
+		display.Println("Created dtwiz's platform token for service user %s.", serviceUserLabel(t.ServiceUserName, t.ServiceUser))
 	}
 	return nil
 }

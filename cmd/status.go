@@ -28,6 +28,7 @@ func init() {
 const (
 	statusLabel        = "status"
 	envLabel           = "Environment"
+	credentialsLabel   = "Credentials"
 	classicExtensions  = "Classic Extensions"
 	platformExtensions = "Platform Extensions"
 )
@@ -40,14 +41,16 @@ var statusCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		display.Header("Connection Status")
 
-		envURL := environmentHint()
-		platformTok := platformToken()
+		envURL, platformTok, source := statusCredential()
 		accessTok := accessToken()
 
 		if envURL == "" {
 			display.PrintStatusLine(envLabel, "✗ not set (use --environment or DT_ENVIRONMENT)", display.ColorError)
 		} else {
 			display.PrintStatusLine(envLabel, fmt.Sprintf("✓ %s", envURL), display.ColorOK)
+		}
+		if source != "" {
+			display.PrintStatusLine(credentialsLabel, source, display.ColorOK)
 		}
 
 		printCredentialStatus("Platform Token", envURL, CredentialToken{
