@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`dtwiz analyze projects` lists the application projects on this machine that dtwiz can instrument with OpenTelemetry, as a read-only, non-interactive command whose output users and agents can turn directly into an install command.
+`dtwiz analyze projects` lists the application projects on this machine that dtwiz can instrument with OpenTelemetry, as a read-only, non-interactive command whose path and runtime values `dtwiz install otel` accepts unchanged.
 
 ## ADDED Requirements
 
@@ -140,7 +140,7 @@ Each listed project SHALL carry a status that describes what installing it with 
 
 - **GIVEN** a runtime whose `dtwiz install otel` flow ends in the manual-steps outcome, and the scan root contains a project of that runtime
 - **WHEN** the user runs `dtwiz analyze projects --json`
-- **THEN** the project's `status` is `manual_steps` and it carries an `install_command`
+- **THEN** the project's `status` is `manual_steps`
 - **AND** the human-readable notes for the project read `manual steps after install`
 
 ---
@@ -223,24 +223,19 @@ With `--json`, stdout SHALL contain exactly one JSON object and nothing else, wi
 
 ---
 
-### Requirement: Listed projects carry their install command
+### Requirement: Listed projects are installed with their path and runtime
 
-In JSON output, every project whose status is `instrumentable` or `manual_steps` SHALL carry an `install_command` of the form `dtwiz install otel --project <absolute path> --runtime <id>` that selects exactly that project and runtime. Projects with status `runtime_unavailable` SHALL NOT carry an `install_command`.
+In JSON output, `dtwiz install otel --project <path> --runtime <runtime>` SHALL accept the `path` and `runtime` values of every listed project unchanged and select exactly that project and runtime. The JSON SHALL NOT contain a ready-made command line, because the safe quoting of a path depends on the shell of the caller.
 
-#### Scenario: Install command matches the entry
+#### Scenario: Path and runtime accepted by install
 
-- **GIVEN** `/Users/me/work/shop/api` is listed as an instrumentable `nodejs` project
+- **GIVEN** `~/work/shop/api` contains both `package.json` and `requirements.txt`
+- **WHEN** the user runs `dtwiz install otel --project <path> --runtime <runtime>` with the `path` and `runtime` of each entry that `dtwiz analyze projects --json` lists for it
+- **THEN** each call selects `~/work/shop/api` with the runtime of its entry
+
+#### Scenario: Path with shell characters stays data
+
+- **GIVEN** the scan root contains a project directory named `app $(id)`
 - **WHEN** the user runs `dtwiz analyze projects --json`
-- **THEN** that entry's `install_command` is `dtwiz install otel --project /Users/me/work/shop/api --runtime nodejs`
-
-#### Scenario: Path with spaces
-
-- **GIVEN** `/Users/me/My Apps/web` is listed as an instrumentable `nodejs` project
-- **WHEN** the user runs `dtwiz analyze projects --json`
-- **THEN** that entry's `install_command` is `dtwiz install otel --project "/Users/me/My Apps/web" --runtime nodejs`
-
-#### Scenario: No install command for an unavailable runtime
-
-- **GIVEN** a Python project is listed with status `runtime_unavailable`
-- **WHEN** the user runs `dtwiz analyze projects --json`
-- **THEN** that entry has no `install_command`
+- **THEN** that entry's `path` ends with `app $(id)`, unchanged
+- **AND** the entry contains no command line

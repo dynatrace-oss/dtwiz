@@ -54,8 +54,8 @@
 
 #### Scenario: Value from analyze projects is accepted unchanged
 
-- **GIVEN** `dtwiz analyze projects --json` lists an entry with an `install_command`
-- **WHEN** the user runs that `install_command`
+- **GIVEN** `dtwiz analyze projects --json` lists an entry with a `path` and a `runtime`
+- **WHEN** the user runs `dtwiz install otel --project <path> --runtime <runtime>` with these two values
 - **THEN** the install proceeds for exactly that project and runtime
 
 #### Scenario: --project without --runtime

@@ -241,7 +241,7 @@ dtwiz analyze projects --runtime java,go
 dtwiz analyze projects --dir ~/work/shop
 ```
 
-Every project listed by `analyze projects --json` carries the `install_command` that installs exactly that project.
+Every project listed by `analyze projects --json` carries its `path` and `runtime`. `dtwiz install otel --project <path> --runtime <runtime>` accepts both values unchanged and installs exactly that project. Pass the path as one argument, without a shell, or quote it for your shell: directory names can contain characters that a shell interprets.
 
 ### `--host-property <KEY[=VALUE]>`
 
@@ -296,7 +296,7 @@ dtwiz status
 
 ```bash
 dtwiz analyze --json | jq .platform
-dtwiz analyze projects --json | jq -r '.projects[] | select(.runtime == "nodejs") | .install_command'
+dtwiz analyze projects --json | jq -r '.projects[] | select(.runtime == "nodejs") | .path'
 dtwiz recommend --json | jq '.[0].method'
 ```
 

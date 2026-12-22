@@ -3,8 +3,6 @@ package analyzeprojects
 import (
 	"encoding/json"
 	"io"
-	"path/filepath"
-	"strings"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 )
@@ -21,14 +19,16 @@ type jsonRuntime struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
+// jsonProject carries the path and runtime that `dtwiz install otel --project
+// <path> --runtime <runtime>` accepts unchanged. No ready-made command line is
+// included: quoting a path safely depends on the caller's shell.
 type jsonProject struct {
-	Runtime        string   `json:"runtime"`
-	Path           string   `json:"path"`
-	Markers        []string `json:"markers"`
-	PIDs           []int    `json:"pids,omitempty"`
-	Module         string   `json:"module,omitempty"`
-	Status         string   `json:"status"`
-	InstallCommand string   `json:"install_command,omitempty"`
+	Runtime string   `json:"runtime"`
+	Path    string   `json:"path"`
+	Markers []string `json:"markers"`
+	PIDs    []int    `json:"pids,omitempty"`
+	Module  string   `json:"module,omitempty"`
+	Status  string   `json:"status"`
 }
 
 var statusNames = map[otel.ProjectStatus]string{
@@ -44,54 +44,26 @@ func RenderJSON(w io.Writer, inv otel.ProjectInventory) error {
 		Runtimes: make([]jsonRuntime, 0, len(inv.Runtimes)),
 		Projects: make([]jsonProject, 0, len(inv.Projects)),
 	}
-	for _, r := range inv.Runtimes {
-		doc.Runtimes = append(doc.Runtimes, jsonRuntime{ID: string(r.ID), Available: r.Available, Reason: r.Reason})
+	for _, runtimeStatus := range inv.Runtimes {
+		doc.Runtimes = append(doc.Runtimes, jsonRuntime{
+			ID:        string(runtimeStatus.ID),
+			Available: runtimeStatus.Available,
+			Reason:    runtimeStatus.Reason,
+		})
 	}
-	for _, p := range inv.Projects {
-		project := jsonProject{
-			Runtime: string(p.Runtime),
-			Path:    p.Path,
-			Markers: append([]string{}, p.Markers...),
-			PIDs:    p.PIDs,
-			Module:  p.Module,
-			Status:  statusNames[p.Status],
-		}
-		if p.Status != otel.RuntimeUnavailable {
-			project.InstallCommand = installCommand(p)
-		}
-		doc.Projects = append(doc.Projects, project)
+	for _, project := range inv.Projects {
+		doc.Projects = append(doc.Projects, jsonProject{
+			Runtime: string(project.Runtime),
+			Path:    project.Path,
+			Markers: append([]string{}, project.Markers...),
+			PIDs:    project.PIDs,
+			Module:  project.Module,
+			Status:  statusNames[project.Status],
+		})
 	}
 
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	enc.SetEscapeHTML(false)
-	return enc.Encode(doc)
-}
-
-// installCommand returns the command that installs exactly project p.
-func installCommand(p otel.InventoryProject) string {
-	return "dtwiz install otel --project " + shellQuote(p.Path) + " --runtime " + string(p.Runtime)
-}
-
-// shellQuote wraps path in double quotes when it contains characters a shell
-// would split or interpret. Not a full escaping scheme: "$" and "`" still
-// expand inside double quotes in POSIX shells.
-func shellQuote(path string) string {
-	safe := func(r rune) bool {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-			return true
-		case strings.ContainsRune("/._-:+@,=~", r):
-			return true
-		case r == '\\' && filepath.Separator == '\\':
-			return true
-		}
-		return false
-	}
-	for _, r := range path {
-		if !safe(r) {
-			return `"` + strings.ReplaceAll(path, `"`, `\"`) + `"`
-		}
-	}
-	return path
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	encoder.SetEscapeHTML(false)
+	return encoder.Encode(doc)
 }

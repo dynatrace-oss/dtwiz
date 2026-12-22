@@ -9,7 +9,7 @@ Agents (and scripts) that want to know which projects dtwiz can instrument with 
 - New subcommand `dtwiz analyze projects`, a read-only, credential-free, non-interactive listing of the projects the OTel installer would detect.
   - `--dir <path>`: scan root, default the working directory. No home-directory scan, no prompt, and the bundled examples directory is not added.
   - `--runtime <id>[,<id>...]`: comma-separated filter over a fixed, documented set of runtime identifiers (`python`, `java`, `nodejs`, `go`, `dotnet`), exact match only, no aliases.
-  - `--json`: machine-readable output (object with scanned roots, per-runtime availability, and projects, each carrying the `install` command that selects it).
+  - `--json`: machine-readable output (object with scanned roots, per-runtime availability, and projects, each carrying the `path` and `runtime` that `dtwiz install otel --project <path> --runtime <runtime>` accepts unchanged). No ready-made command line is included, because safe quoting of a path depends on the caller's shell.
   - Human-readable output: a table sorted by path, then runtime, with a single install hint as footer.
   - Projects whose runtime toolchain is missing are listed with a note instead of being dropped, but only for runtimes within the filter.
   - Exit code 0 for any result including an empty one; 1 for an unknown runtime or a missing directory.

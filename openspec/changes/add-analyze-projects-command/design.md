@@ -97,7 +97,7 @@ The binary check inside `detectAllProjects` is extracted into `checkRuntimeAvail
 - `reason` is the short form used by the inventory (`python3 not found on PATH`).
 - `message` is today's full "Skipping ..." line, which `detectAllProjects` keeps printing for `install otel`, so that output is unchanged.
 
-`exec.LookPath` in that check goes through a package-level function variable (like `goLookPath`) so tests can stub availability. A runtime without a binary check (empty `binName`) is always available; its plan reports a missing toolchain through its own prerequisite check, so the inventory keeps its `install_command`.
+`exec.LookPath` in that check goes through a package-level function variable (like `goLookPath`) so tests can stub availability. A runtime without a binary check (empty `binName`) is always available; its plan reports a missing toolchain through its own prerequisite check, so the inventory reports its projects as `Instrumentable`.
 
 `DetectProjects` calls the detector for every runtime in scope regardless of availability, then sets `Status = RuntimeUnavailable` for projects of unavailable runtimes, `ManualSteps` for runtimes marked `endsInManualSteps` (none today), and `Instrumentable` otherwise. It never writes to stdout.
 
@@ -137,8 +137,8 @@ For self-monitoring, `install otel` reports a rejected `--runtime` or `--project
 
 - Text: header with `display.ColorMessage`, divider, `Scanned: <root>` (plus `Runtimes: a, b` when filtered), table via `text/tabwriter` without colors inside cells (ANSI codes break column widths), footer only when projects exist. Paths are shown with `~` for the home prefix.
 - Notes column joins, in this order: availability reason, `manual steps after install`, `PID n` / `PIDs a, b`, `module m`.
-- JSON: private DTOs with snake_case tags; `pids`, `module`, `reason`, `install_command` use `omitempty`; `projects` is always an array (never `null`).
-- `install_command`: built in the renderer from runtime and absolute path; the path is wrapped in double quotes when it contains whitespace or shell-special characters.
+- JSON: private DTOs with snake_case tags; `pids`, `module`, `reason` use `omitempty`; `projects` is always an array (never `null`).
+- No ready-made command line in the JSON. Each project carries `path` and `runtime`, which `install otel --project <path> --runtime <runtime>` accepts unchanged; the caller builds the call. Directory names come from the scanned tree and may contain characters that a shell interprets (`$(...)`, backticks, `&`, `%VAR%`). Safe quoting depends on the shell (POSIX shells, PowerShell, `cmd.exe`), which dtwiz does not know, so a precomputed string would allow command injection for an agent that runs it. *Alternatives:* double-quoting the path (rejected: `$(...)` and backticks still expand inside double quotes); POSIX single quotes (rejected: not safe in `cmd.exe`); an argument array such as `install_args` (deferred: safe, but a new contract that `path` and `runtime` already cover).
 
 ### D9: AGENTS.md convention
 
@@ -150,8 +150,8 @@ The CLI conventions gain one line: a parent command may also be runnable (own `R
 - [Scanning unavailable runtimes costs time that `install otel` saves] → only in the inventory, and `--runtime` narrows it; `install otel` keeps skipping them.
 - [Moving the examples root changes `scanProjectDirs` behavior that existing tests rely on] → update `home_scan_test.go` and related tests to assert the root via `selectScanRoots`; keep the dedup scenario covered.
 - [Hidden-directory skip could hide `~/.dtwiz/examples` when passed as `--dir`] → the walk does not apply the skip to the root itself; covered by a test for `--dir ~/.dtwiz/examples`.
-- [Double-quoting is not a full shell-escaping scheme (`$` or a backtick inside a path still expands in POSIX shells)] → acceptable for real-world project paths; JSON consumers can also build the command from `path` and `runtime`.
-- [`install_command` and the accepted flag values could diverge] → both derive from the same identifier table; a test runs `ResolveProjectRuntime` against every `install_command` produced for a fixture tree.
+- [Callers build the install call themselves and could quote the path incorrectly for their shell] → the README tells callers to pass the path as one argument without a shell, or to quote it for their shell; the JSON carries the path as plain data.
+- [The listed `path`/`runtime` and the accepted flag values could diverge] → both derive from the same identifier table; a test runs `ResolveProjectRuntime` with the `path` and `runtime` of every project rendered for a fixture tree, including a directory name with shell characters.
 
 ## Migration Plan
 
