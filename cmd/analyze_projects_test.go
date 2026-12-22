@@ -3,9 +3,11 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 	"github.com/dynatrace-oss/dtwiz/pkg/selfmonitoring"
@@ -39,12 +41,11 @@ func TestAnalyzeCmd_BareAndSubcommandResolveSeparately(t *testing.T) {
 	sub, _, subErr := rootCmd.Find([]string{"analyze", "projects"})
 
 	// Assert
-	if bareErr != nil || bare != analyzeCmd || analyzeCmd.RunE == nil {
-		t.Errorf("bare analyze must resolve to analyzeCmd with its own handler, got %v (%v)", bare, bareErr)
-	}
-	if subErr != nil || sub != analyzeProjectsCmd {
-		t.Errorf("analyze projects must resolve to analyzeProjectsCmd, got %v (%v)", sub, subErr)
-	}
+	assert.NoError(t, bareErr)
+	assert.Same(t, analyzeCmd, bare, "bare analyze must resolve to analyzeCmd")
+	assert.NotNil(t, analyzeCmd.RunE, "analyzeCmd must have its own handler")
+	assert.NoError(t, subErr)
+	assert.Same(t, analyzeProjectsCmd, sub, "analyze projects must resolve to analyzeProjectsCmd")
 }
 
 func TestAnalyzeProjectsCmd_JSONOutput(t *testing.T) {
@@ -61,16 +62,10 @@ func TestAnalyzeProjectsCmd_JSONOutput(t *testing.T) {
 	err := analyzeProjectsCmd.RunE(analyzeProjectsCmd, nil)
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	require.NoError(t, err)
 	var doc map[string]any
-	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
-		t.Fatalf("stdout is not a JSON document: %v\n%s", err, out.String())
-	}
-	if len(query.Runtimes) != 1 || query.Runtimes[0] != otel.RuntimeGo {
-		t.Errorf("query runtimes = %v, want [go]", query.Runtimes)
-	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &doc), "stdout is not a JSON document:\n%s", out.String())
+	assert.Equal(t, []otel.RuntimeID{otel.RuntimeGo}, query.Runtimes, "query runtimes")
 }
 
 func TestAnalyzeProjectsCmd_TextOutput(t *testing.T) {
@@ -82,9 +77,8 @@ func TestAnalyzeProjectsCmd_TextOutput(t *testing.T) {
 	err := analyzeProjectsCmd.RunE(analyzeProjectsCmd, nil)
 
 	// Assert
-	if err != nil || !strings.Contains(out.String(), "No projects found.") {
-		t.Errorf("err = %v, output = %q", err, out.String())
-	}
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "No projects found.")
 }
 
 func TestAnalyzeProjectsCmd_UnknownRuntime(t *testing.T) {
@@ -97,9 +91,8 @@ func TestAnalyzeProjectsCmd_UnknownRuntime(t *testing.T) {
 
 	// Assert
 	var unknown *otel.UnknownRuntimeError
-	if !errors.As(err, &unknown) || err.Error() != `unknown runtime "ruby" (valid: python, java, nodejs, go, dotnet)` {
-		t.Errorf("error = %v, want unknown runtime", err)
-	}
+	require.ErrorAs(t, err, &unknown)
+	assert.EqualError(t, err, `unknown runtime "ruby" (valid: python, java, nodejs, go, dotnet)`)
 }
 
 func TestAnalyzeProjectsCmd_FiresCompletedEvent(t *testing.T) {
@@ -111,16 +104,12 @@ func TestAnalyzeProjectsCmd_FiresCompletedEvent(t *testing.T) {
 	err := analyzeProjectsCmd.RunE(analyzeProjectsCmd, nil)
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(*captured) != 1 {
-		t.Fatalf("expected one event, got %v", *captured)
-	}
-	ev := (*captured)[0]
-	if ev.Cmd != "analyze" || ev.Sub != "projects" || ev.StepID != selfmonitoring.StepCompleted {
-		t.Errorf("event = %+v, want analyze/projects completed", ev)
-	}
+	require.NoError(t, err)
+	require.Len(t, *captured, 1)
+	event := (*captured)[0]
+	assert.Equal(t, "analyze", event.Cmd)
+	assert.Equal(t, "projects", event.Sub)
+	assert.Equal(t, selfmonitoring.StepCompleted, event.StepID)
 }
 
 func TestAnalyzeProjectsCmd_HelpListsAllRuntimes(t *testing.T) {
@@ -134,9 +123,7 @@ func TestAnalyzeProjectsCmd_HelpListsAllRuntimes(t *testing.T) {
 	analyzeProjectsCmd.HelpFunc()(analyzeProjectsCmd, nil)
 
 	// Assert
-	if line := runtimeUsageLine(buf.String()); !strings.Contains(line, "python, java, nodejs, go, dotnet") {
-		t.Errorf("--runtime usage = %q, want all five identifiers; help:\n%s", line, buf.String())
-	}
+	assert.Contains(t, runtimeUsageLine(buf.String()), "python, java, nodejs, go, dotnet", "--runtime usage line; help:\n%s", buf.String())
 }
 
 // runtimeUsageLine returns the help line that documents --runtime.

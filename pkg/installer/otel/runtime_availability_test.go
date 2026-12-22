@@ -3,6 +3,8 @@ package otel
 import (
 	"errors"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 // stubRuntimeToolchain replaces binary lookup and Python detection for the
@@ -89,10 +91,8 @@ func TestCheckRuntimeAvailability(t *testing.T) {
 			got := checkRuntimeAvailability(tt.rt)
 
 			// Assert
-			if got.available != tt.wantAvail || got.reason != tt.wantReason || got.message != tt.wantMessage {
-				t.Errorf("checkRuntimeAvailability() = %+v, want available=%v reason=%q message=%q",
-					got, tt.wantAvail, tt.wantReason, tt.wantMessage)
-			}
+			want := runtimeAvailability{available: tt.wantAvail, reason: tt.wantReason, message: tt.wantMessage}
+			assert.Equal(t, want, got)
 		})
 	}
 }

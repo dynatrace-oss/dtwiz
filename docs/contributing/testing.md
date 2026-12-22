@@ -75,9 +75,7 @@ func TestAPIURL_ConvertsPlatformURLToClassic(t *testing.T) {
     got := installer.APIURL(platformURL)
 
     // Assert
-    if got != want {
-        t.Errorf("APIURL(%q) = %q, want %q", platformURL, got, want)
-    }
+    assert.Equal(t, want, got)
 }
 ```
 
@@ -108,15 +106,40 @@ func TestAuthHeader(t *testing.T) {
             got := installer.AuthHeader(tt.token)
 
             // Assert
-            if got != tt.want {
-                t.Errorf("AuthHeader(%q) = %q, want %q", tt.token, got, tt.want)
-            }
+            assert.Equal(t, tt.want, got)
         })
     }
 }
 ```
 
 Existing tests predate this convention. Apply it to every test you write, and to any existing test whose body you change substantially. Don't reformat untouched tests as a side effect of an unrelated change.
+
+**Assertions:** use [testify](https://github.com/stretchr/testify) for the checks in the Assert phase, not `if` blocks with `t.Errorf`/`t.Fatalf`.
+
+- `require` stops the test when the check fails, like `t.Fatalf`. Use it when the next lines depend on the result: `require.NoError(t, err)` before you use the returned value, `require.Len(t, items, 1)` before you read `items[0]`.
+- `assert` records the failure and continues, like `t.Errorf`. Use it for all other checks, so that one run reports every failed check.
+- Put the expected value first: `assert.Equal(t, want, got)`. testify labels the two values "expected" and "actual" in its diff.
+- Check one value per assertion. Don't join conditions with `||` into one `if` or one `assert.True`; write one assertion for each value, so the failure says which value is wrong.
+- Use the most specific assertion for the check (see the table below). Use `assert.True`/`assert.False` only when no specific assertion fits.
+- Add a message only when the failure output alone does not tell what was checked, for example inside a loop: `assert.Equal(t, otel.RuntimeJava, p.Runtime, "project %s", p.Path)`. Don't repeat values in the message that testify prints itself.
+- Test helpers that can fail the test (setup that writes files, decoding of output) use `require` too, and call `t.Helper()`.
+
+| Check                                                  | Use                                                                       |
+| ------------------------------------------------------ | ------------------------------------------------------------------------- |
+| Equal values, including slices, maps and structs       | `assert.Equal` (not `reflect.DeepEqual`)                                  |
+| No error                                               | `require.NoError`, or `assert.NoError` when nothing later uses the result |
+| Error matches a sentinel (`errors.Is`)                 | `assert.ErrorIs`                                                          |
+| Error has a type (`errors.As`)                         | `require.ErrorAs`                                                         |
+| Exact error text                                       | `assert.EqualError`                                                       |
+| Error text contains a substring                        | `assert.ErrorContains`                                                    |
+| String contains a substring, slice contains an element | `assert.Contains`                                                         |
+| Length                                                 | `require.Len` before an index, else `assert.Len`                          |
+| Empty or nil                                           | `assert.Empty`, `assert.Nil`, `assert.NotNil`                             |
+| Same pointer                                           | `assert.Same`                                                             |
+
+`assert.Empty` also passes for a nil slice. When the test must make sure that a slice is empty and not nil (for example because it is encoded as `[]` and not `null`), add `assert.NotNil`.
+
+Existing tests predate this convention too. Use testify in every test you write. When your change touches an existing test, you can convert that test to testify as well; then convert all of its assertions, so that one test does not mix the two styles. Don't convert untouched tests as a side effect of an unrelated change.
 
 Use `httptest.NewServer` when testing code that makes HTTP calls — no real network needed:
 
@@ -135,11 +158,11 @@ Integration tests live in `test/e2e/` and carry the `//go:build integration` bui
 
 **Required environment variables:**
 
-| Variable | Description |
-| --- | --- |
-| `TEST_DT_ENVIRONMENT` | Your Dynatrace environment URL |
-| `TEST_DT_ACCESS_TOKEN` | Classic API token (`dt0c01.*`) |
-| `TEST_DT_PLATFORM_TOKEN` | Platform token (`dt0s16.*`) |
+| Variable                 | Description                    |
+| ------------------------ | ------------------------------ |
+| `TEST_DT_ENVIRONMENT`    | Your Dynatrace environment URL |
+| `TEST_DT_ACCESS_TOKEN`   | Classic API token (`dt0c01.*`) |
+| `TEST_DT_PLATFORM_TOKEN` | Platform token (`dt0s16.*`)    |
 
 Set these in `.e2e.env` (gitignored). `make test-integration` loads the file automatically.
 
@@ -168,11 +191,11 @@ func TestMyInstaller(t *testing.T) {
 
 **Tests with extra infrastructure prerequisites:** some lifecycle tests need more than a Dynatrace tenant and skip (or fail with an actionable message) when their prerequisite isn't met:
 
-| Test | Extra prerequisite | Behavior when missing |
-| --- | --- | --- |
-| `TestKubernetesLifecycle` | `kubectl` + `helm` on PATH, and a cluster reachable via the current kubeconfig context (point it at a disposable cluster, e.g. kind/minikube — the test does not provision one) | Skips |
-| `TestAzureLifecycle` | `az` CLI logged in (`az login`) to a subscription where the signed-in account can create App Registrations and role assignments at subscription scope | Skips if `az` isn't installed; fails with instructions if installed but not logged in |
-| `TestOTelDotnetAutoInstrumentation`, `TestOTelDotnetUninstall` | `dotnet` 10 SDK or newer on PATH and network access (downloads the OpenTelemetry .NET instrumentation). They run with an isolated `HOME`, so the real `~/.opentelemetry` is untouched | Skips if no .NET 10 SDK is found |
+| Test                                                           | Extra prerequisite                                                                                                                                                                    | Behavior when missing                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `TestKubernetesLifecycle`                                      | `kubectl` + `helm` on PATH, and a cluster reachable via the current kubeconfig context (point it at a disposable cluster, e.g. kind/minikube — the test does not provision one)       | Skips                                                                                 |
+| `TestAzureLifecycle`                                           | `az` CLI logged in (`az login`) to a subscription where the signed-in account can create App Registrations and role assignments at subscription scope                                 | Skips if `az` isn't installed; fails with instructions if installed but not logged in |
+| `TestOTelDotnetAutoInstrumentation`, `TestOTelDotnetUninstall` | `dotnet` 10 SDK or newer on PATH and network access (downloads the OpenTelemetry .NET instrumentation). They run with an isolated `HOME`, so the real `~/.opentelemetry` is untouched | Skips if no .NET 10 SDK is found                                                      |
 
 These tests create and tear down real cluster/cloud resources, so point them at disposable environments.
 
@@ -180,12 +203,12 @@ These tests create and tear down real cluster/cloud resources, so point them at 
 
 The following test helpers are defined in `pkg/installer/testhelpers_test.go` and `pkg/installer/otel_test.go`. Use them instead of reimplementing the same patterns.
 
-| Helper | Use when |
-| --- | --- |
-| `setTestWorkingDir(t, dir)` | Code under test uses `os.Getwd()` as a scan root (project detection functions) |
-| `setTestStdin(t, input)` | Code under test prompts the user for input |
-| `captureStdout(t, fn)` | Asserting on printed output |
-| `managedProcessHelperCommand(t, mode)` | Testing code that spawns and manages subprocesses |
+| Helper                                 | Use when                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------ |
+| `setTestWorkingDir(t, dir)`            | Code under test uses `os.Getwd()` as a scan root (project detection functions) |
+| `setTestStdin(t, input)`               | Code under test prompts the user for input                                     |
+| `captureStdout(t, fn)`                 | Asserting on printed output                                                    |
+| `managedProcessHelperCommand(t, mode)` | Testing code that spawns and manages subprocesses                              |
 
 Both `setTestWorkingDir` and `captureStdout` hold a package-level mutex (`cwdMu` / `stdoutMu`) for the duration of the test because `os.Chdir` and `os.Stdout` are process-global. Tests using these helpers must not run in parallel.
 

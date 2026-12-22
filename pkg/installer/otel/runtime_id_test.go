@@ -1,9 +1,10 @@
 package otel
 
 import (
-	"errors"
-	"reflect"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const validRuntimesText = "valid: python, java, nodejs, go, dotnet"
@@ -16,9 +17,7 @@ func TestActiveRuntimeIDs(t *testing.T) {
 	got := ActiveRuntimeIDs()
 
 	// Assert
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ActiveRuntimeIDs() = %v, want %v", got, want)
-	}
+	assert.Equal(t, want, got)
 }
 
 func TestParseRuntimeFilter(t *testing.T) {
@@ -44,17 +43,12 @@ func TestParseRuntimeFilter(t *testing.T) {
 			// Assert
 			if tt.wantErrText != "" {
 				var unknown *UnknownRuntimeError
-				if !errors.As(err, &unknown) || err.Error() != tt.wantErrText {
-					t.Errorf("ParseRuntimeFilter(%q) error = %v, want %q", tt.value, err, tt.wantErrText)
-				}
+				require.ErrorAs(t, err, &unknown)
+				assert.EqualError(t, err, tt.wantErrText)
 				return
 			}
-			if err != nil {
-				t.Fatalf("ParseRuntimeFilter(%q) unexpected error: %v", tt.value, err)
-			}
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("ParseRuntimeFilter(%q) = %v, want %v", tt.value, got, tt.want)
-			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -81,17 +75,12 @@ func TestParseRuntime(t *testing.T) {
 			// Assert
 			switch {
 			case tt.wantErr != nil:
-				if !errors.Is(err, tt.wantErr) {
-					t.Errorf("ParseRuntime(%q) error = %v, want %v", tt.value, err, tt.wantErr)
-				}
+				assert.ErrorIs(t, err, tt.wantErr)
 			case tt.wantErrText != "":
-				if err == nil || err.Error() != tt.wantErrText {
-					t.Errorf("ParseRuntime(%q) error = %v, want %q", tt.value, err, tt.wantErrText)
-				}
+				assert.EqualError(t, err, tt.wantErrText)
 			default:
-				if err != nil || got != tt.want {
-					t.Errorf("ParseRuntime(%q) = %q, %v; want %q, nil", tt.value, got, err, tt.want)
-				}
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, got)
 			}
 		})
 	}
