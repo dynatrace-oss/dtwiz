@@ -64,7 +64,8 @@ func TestOTelAutoInstrumentation(t *testing.T) {
 				}
 			},
 			install: func(env *integration.TestEnv, appDir, svcName string) error {
-				return otel.InstallOtelPython(env.EnvURL, env.ClassicToken, env.PlatformToken, svcName, appDir, false)
+				_, err := otel.InstallOtelPython(env.EnvURL, env.ClassicToken, env.PlatformToken, svcName, appDir, false)
+				return err
 			},
 		},
 		{
@@ -110,7 +111,8 @@ func TestOTelAutoInstrumentation(t *testing.T) {
 				if err != nil {
 					return fmt.Errorf("mvn build failed: %w\n%s", err, out)
 				}
-				return otel.InstallOtelJava(env.EnvURL, env.ClassicToken, svcName, appDir, false)
+				_, err = otel.InstallOtelJava(env.EnvURL, env.ClassicToken, svcName, appDir, false)
+				return err
 			},
 		},
 	}
