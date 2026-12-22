@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/fatih/color"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 )
@@ -28,9 +30,7 @@ func fakeHome(t *testing.T) string {
 func renderText(t *testing.T, inv otel.ProjectInventory) string {
 	t.Helper()
 	var buf bytes.Buffer
-	if err := RenderText(&buf, inv); err != nil {
-		t.Fatalf("RenderText() error = %v", err)
-	}
+	require.NoError(t, RenderText(&buf, inv))
 	return buf.String()
 }
 
@@ -75,9 +75,7 @@ func TestRenderText_DefaultListing(t *testing.T) {
 	got := renderText(t, inv)
 
 	// Assert
-	if got != want {
-		t.Errorf("RenderText() mismatch\n got:\n%s\nwant:\n%s", got, want)
-	}
+	assert.Equal(t, want, got)
 }
 
 func TestRenderText_FilteredListing(t *testing.T) {
@@ -102,9 +100,7 @@ func TestRenderText_FilteredListing(t *testing.T) {
 	got := renderText(t, inv)
 
 	// Assert
-	if got != want {
-		t.Errorf("RenderText() mismatch\n got:\n%s\nwant:\n%s", got, want)
-	}
+	assert.Equal(t, want, got)
 }
 
 func TestRenderText_PathOutsideHomeIsUnchanged(t *testing.T) {
@@ -118,7 +114,5 @@ func TestRenderText_PathOutsideHomeIsUnchanged(t *testing.T) {
 	got := renderText(t, inv)
 
 	// Assert
-	if got != want {
-		t.Errorf("RenderText() mismatch\n got:\n%s\nwant:\n%s", got, want)
-	}
+	assert.Equal(t, want, got)
 }

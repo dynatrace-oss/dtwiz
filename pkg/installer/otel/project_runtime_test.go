@@ -1,9 +1,11 @@
 package otel
 
 import (
-	"errors"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestResolveProjectRuntime(t *testing.T) {
@@ -38,17 +40,12 @@ func TestResolveProjectRuntime(t *testing.T) {
 			// Assert
 			switch {
 			case tt.wantErr != nil:
-				if !errors.Is(err, tt.wantErr) {
-					t.Errorf("error = %v, want %v", err, tt.wantErr)
-				}
+				assert.ErrorIs(t, err, tt.wantErr)
 			case tt.wantErrText != "":
-				if err == nil || err.Error() != tt.wantErrText {
-					t.Errorf("error = %v, want %q", err, tt.wantErrText)
-				}
+				assert.EqualError(t, err, tt.wantErrText)
 			default:
-				if err != nil || got != tt.want {
-					t.Errorf("ResolveProjectRuntime() = %q, %v; want %q, nil", got, err, tt.want)
-				}
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, got)
 			}
 		})
 	}
@@ -63,9 +60,7 @@ func TestResolveProjectRuntime_NoMarkersForRuntime(t *testing.T) {
 	_, err := ResolveProjectRuntime(web, "python")
 
 	// Assert
-	if want := "no python project markers in " + web; err == nil || err.Error() != want {
-		t.Errorf("error = %v, want %q", err, want)
-	}
+	assert.EqualError(t, err, "no python project markers in "+web)
 }
 
 func TestResolveProjectRuntime_MissingProject(t *testing.T) {
@@ -76,7 +71,5 @@ func TestResolveProjectRuntime_MissingProject(t *testing.T) {
 	_, err := ResolveProjectRuntime(missing, "python")
 
 	// Assert
-	if want := "project path not found: " + missing; err == nil || err.Error() != want {
-		t.Errorf("error = %v, want %q", err, want)
-	}
+	assert.EqualError(t, err, "project path not found: "+missing)
 }

@@ -2,9 +2,10 @@ package otel
 
 import (
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dynatrace-oss/dtwiz/test/helpers"
 )
@@ -15,9 +16,7 @@ var allToolchains = map[string]string{"java": "/usr/bin/java", "node": "/usr/bin
 func realPath(t *testing.T, path string) string {
 	t.Helper()
 	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return resolved
 }
 
@@ -49,20 +48,12 @@ func TestDetectProjects_DefaultRootIsWorkingDirectory(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	require.NoError(t, err)
 	root := realPath(t, cwd)
-	if !reflect.DeepEqual(inv.Roots, []string{root}) {
-		t.Errorf("Roots = %v, want [%s]", inv.Roots, root)
-	}
-	want := []string{"go " + filepath.Join(root, "gateway")}
-	if !reflect.DeepEqual(projectKeys(inv), want) {
-		t.Errorf("projects = %v, want %v", projectKeys(inv), want)
-	}
-	if inv.Projects[0].Module != "example.com/gateway" || inv.Projects[0].Status != Instrumentable {
-		t.Errorf("unexpected project details: %+v", inv.Projects[0])
-	}
+	assert.Equal(t, []string{root}, inv.Roots)
+	require.Equal(t, []string{"go " + filepath.Join(root, "gateway")}, projectKeys(inv))
+	assert.Equal(t, "example.com/gateway", inv.Projects[0].Module)
+	assert.Equal(t, Instrumentable, inv.Projects[0].Status)
 }
 
 func TestDetectProjects_ExplicitDirIsTheOnlyRoot(t *testing.T) {
@@ -78,13 +69,8 @@ func TestDetectProjects_ExplicitDirIsTheOnlyRoot(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{Dir: dir})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	want := []string{"go " + filepath.Join(realPath(t, dir), "other")}
-	if !reflect.DeepEqual(projectKeys(inv), want) {
-		t.Errorf("projects = %v, want %v", projectKeys(inv), want)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, []string{"go " + filepath.Join(realPath(t, dir), "other")}, projectKeys(inv))
 }
 
 func TestDetectProjects_RelativeDirResolvesAgainstWorkingDirectory(t *testing.T) {
@@ -98,12 +84,8 @@ func TestDetectProjects_RelativeDirResolvesAgainstWorkingDirectory(t *testing.T)
 	inv, err := DetectProjects(ProjectQuery{Dir: "sub"})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if want := []string{filepath.Join(realPath(t, cwd), "sub")}; !reflect.DeepEqual(inv.Roots, want) {
-		t.Errorf("Roots = %v, want %v", inv.Roots, want)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, []string{filepath.Join(realPath(t, cwd), "sub")}, inv.Roots)
 }
 
 func TestDetectProjects_HomeAndBundledExamplesNotAdded(t *testing.T) {
@@ -124,12 +106,8 @@ func TestDetectProjects_HomeAndBundledExamplesNotAdded(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(inv.Projects) != 0 {
-		t.Errorf("expected no projects from home or bundled examples, got %v", projectKeys(inv))
-	}
+	require.NoError(t, err)
+	assert.Empty(t, projectKeys(inv), "expected no projects from home or bundled examples")
 }
 
 func TestDetectProjects_BundledExamplesListedWhenTheyAreTheRoot(t *testing.T) {
@@ -142,12 +120,9 @@ func TestDetectProjects_BundledExamplesListedWhenTheyAreTheRoot(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{Dir: filepath.Join(home, ".dtwiz", "examples"), Runtimes: []RuntimeID{RuntimePython}})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(inv.Projects) != 1 || !strings.HasSuffix(filepath.ToSlash(inv.Projects[0].Path), "schnitzel") {
-		t.Errorf("expected the schnitzel project, got %v", projectKeys(inv))
-	}
+	require.NoError(t, err)
+	require.Len(t, inv.Projects, 1)
+	assert.Equal(t, "schnitzel", filepath.Base(inv.Projects[0].Path))
 }
 
 func TestDetectProjects_MissingDirectory(t *testing.T) {
@@ -158,9 +133,7 @@ func TestDetectProjects_MissingDirectory(t *testing.T) {
 	_, err := DetectProjects(ProjectQuery{Dir: missing})
 
 	// Assert
-	if err == nil || err.Error() != "directory not found: "+missing {
-		t.Errorf("error = %v, want %q", err, "directory not found: "+missing)
-	}
+	assert.EqualError(t, err, "directory not found: "+missing)
 }
 
 func TestDetectProjects_RuntimeFilter(t *testing.T) {
@@ -177,17 +150,11 @@ func TestDetectProjects_RuntimeFilter(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{Dir: dir, Runtimes: []RuntimeID{RuntimeJava, RuntimeGo}})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	require.NoError(t, err)
 	root := realPath(t, dir)
 	want := []string{"java " + filepath.Join(root, "billing"), "go " + filepath.Join(root, "gateway")}
-	if !reflect.DeepEqual(projectKeys(inv), want) {
-		t.Errorf("projects = %v, want %v", projectKeys(inv), want)
-	}
-	if got := runtimeIDs(inv); !reflect.DeepEqual(got, []RuntimeID{RuntimeJava, RuntimeGo}) {
-		t.Errorf("runtimes = %v, want [java go]", got)
-	}
+	assert.Equal(t, want, projectKeys(inv))
+	assert.Equal(t, []RuntimeID{RuntimeJava, RuntimeGo}, runtimeIDs(inv))
 }
 
 func TestDetectProjects_UnavailableRuntimeIsListed(t *testing.T) {
@@ -200,16 +167,11 @@ func TestDetectProjects_UnavailableRuntimeIsListed(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{Dir: dir, Runtimes: []RuntimeID{RuntimePython}})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(inv.Projects) != 1 || inv.Projects[0].Status != RuntimeUnavailable {
-		t.Fatalf("expected one unavailable Python project, got %+v", inv.Projects)
-	}
+	require.NoError(t, err)
+	require.Len(t, inv.Projects, 1)
+	require.Equal(t, RuntimeUnavailable, inv.Projects[0].Status)
 	want := []RuntimeStatus{{ID: RuntimePython, Available: false, Reason: "python3 not found on PATH"}}
-	if !reflect.DeepEqual(inv.Runtimes, want) {
-		t.Errorf("runtimes = %+v, want %+v", inv.Runtimes, want)
-	}
+	assert.Equal(t, want, inv.Runtimes)
 }
 
 func TestDetectProjects_UnavailableRuntimeOutsideFilterIsAbsent(t *testing.T) {
@@ -222,16 +184,10 @@ func TestDetectProjects_UnavailableRuntimeOutsideFilterIsAbsent(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{Dir: dir, Runtimes: []RuntimeID{RuntimeJava}})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got := runtimeIDs(inv); !reflect.DeepEqual(got, []RuntimeID{RuntimeJava}) {
-		t.Errorf("runtimes = %v, want [java]", got)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, []RuntimeID{RuntimeJava}, runtimeIDs(inv))
 	for _, p := range inv.Projects {
-		if p.Runtime != RuntimeJava {
-			t.Errorf("unexpected project outside the filter: %+v", p)
-		}
+		assert.Equal(t, RuntimeJava, p.Runtime, "project outside the filter: %+v", p)
 	}
 }
 
@@ -245,19 +201,10 @@ func TestDetectProjects_DotNetProjectIsInstrumentable(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{Dir: dir, Runtimes: []RuntimeID{RuntimeDotNet}})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	want := []string{"dotnet " + filepath.Join(realPath(t, dir), "legacy")}
-	if !reflect.DeepEqual(projectKeys(inv), want) {
-		t.Fatalf("projects = %v, want %v", projectKeys(inv), want)
-	}
-	if inv.Projects[0].Status != Instrumentable {
-		t.Errorf("status = %v, want Instrumentable", inv.Projects[0].Status)
-	}
-	if !slicesContainsID(runtimeIDs(inv), RuntimeDotNet) {
-		t.Errorf("runtimes = %v, want dotnet reported", runtimeIDs(inv))
-	}
+	require.NoError(t, err)
+	require.Equal(t, []string{"dotnet " + filepath.Join(realPath(t, dir), "legacy")}, projectKeys(inv))
+	assert.Equal(t, Instrumentable, inv.Projects[0].Status)
+	assert.Contains(t, runtimeIDs(inv), RuntimeDotNet)
 }
 
 func TestDetectProjects_ManualStepsRuntime(t *testing.T) {
@@ -279,21 +226,9 @@ func TestDetectProjects_ManualStepsRuntime(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{Dir: dir})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(inv.Projects) != 1 || inv.Projects[0].Status != ManualSteps {
-		t.Errorf("projects = %+v, want one project with status ManualSteps", inv.Projects)
-	}
-}
-
-func slicesContainsID(ids []RuntimeID, id RuntimeID) bool {
-	for _, candidate := range ids {
-		if candidate == id {
-			return true
-		}
-	}
-	return false
+	require.NoError(t, err)
+	require.Len(t, inv.Projects, 1)
+	assert.Equal(t, ManualSteps, inv.Projects[0].Status)
 }
 
 func TestDetectProjects_SortedByPathThenRuntime(t *testing.T) {
@@ -310,18 +245,14 @@ func TestDetectProjects_SortedByPathThenRuntime(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{Dir: dir, Runtimes: []RuntimeID{RuntimePython, RuntimeNodeJS}})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	require.NoError(t, err)
 	root := realPath(t, dir)
 	want := []string{
 		"nodejs " + filepath.Join(root, "api"),
 		"python " + filepath.Join(root, "api"),
 		"nodejs " + filepath.Join(root, "web"),
 	}
-	if !reflect.DeepEqual(projectKeys(inv), want) {
-		t.Errorf("projects = %v, want %v", projectKeys(inv), want)
-	}
+	assert.Equal(t, want, projectKeys(inv))
 }
 
 func TestDetectProjects_EmptyTree(t *testing.T) {
@@ -333,12 +264,9 @@ func TestDetectProjects_EmptyTree(t *testing.T) {
 	inv, err := DetectProjects(ProjectQuery{Dir: dir})
 
 	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if inv.Projects == nil || len(inv.Projects) != 0 {
-		t.Errorf("Projects = %#v, want empty non-nil slice", inv.Projects)
-	}
+	require.NoError(t, err)
+	assert.NotNil(t, inv.Projects, "Projects must be an empty slice, not nil")
+	assert.Empty(t, inv.Projects)
 }
 
 func TestDetectProjects_WritesNothingToStdout(t *testing.T) {
@@ -348,16 +276,14 @@ func TestDetectProjects_WritesNothingToStdout(t *testing.T) {
 	writeTree(t, dir, map[string]string{"api/requirements.txt": "flask\n", "web/package.json": "{}"})
 
 	// Act
+	var err error
 	output := helpers.CaptureStdout(t, func() {
-		if _, err := DetectProjects(ProjectQuery{Dir: dir}); err != nil {
-			t.Errorf("unexpected error: %v", err)
-		}
+		_, err = DetectProjects(ProjectQuery{Dir: dir})
 	})
 
 	// Assert
-	if output != "" {
-		t.Errorf("expected no stdout output, got %q", output)
-	}
+	assert.NoError(t, err)
+	assert.Empty(t, output, "expected no stdout output")
 }
 
 func TestDetectProjects_UnknownRuntimeRejected(t *testing.T) {
@@ -368,7 +294,5 @@ func TestDetectProjects_UnknownRuntimeRejected(t *testing.T) {
 	_, err := DetectProjects(ProjectQuery{Dir: dir, Runtimes: []RuntimeID{"ruby"}})
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), `unknown runtime "ruby"`) {
-		t.Errorf("error = %v, want unknown runtime", err)
-	}
+	assert.ErrorContains(t, err, `unknown runtime "ruby"`)
 }

@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 )
@@ -21,17 +22,11 @@ type decodedInventory struct {
 func renderJSON(t *testing.T, inv otel.ProjectInventory) (string, decodedInventory) {
 	t.Helper()
 	var buf bytes.Buffer
-	if err := RenderJSON(&buf, inv); err != nil {
-		t.Fatalf("RenderJSON() error = %v", err)
-	}
+	require.NoError(t, RenderJSON(&buf, inv))
 	var doc decodedInventory
 	dec := json.NewDecoder(bytes.NewReader(buf.Bytes()))
-	if err := dec.Decode(&doc); err != nil {
-		t.Fatalf("output is not JSON: %v\n%s", err, buf.String())
-	}
-	if dec.More() {
-		t.Fatalf("output contains more than one JSON value:\n%s", buf.String())
-	}
+	require.NoError(t, dec.Decode(&doc), "output is not JSON:\n%s", buf.String())
+	require.False(t, dec.More(), "output contains more than one JSON value:\n%s", buf.String())
 	return buf.String(), doc
 }
 
@@ -81,15 +76,9 @@ func TestRenderJSON_Document(t *testing.T) {
 	_, doc := renderJSON(t, inv)
 
 	// Assert
-	if !reflect.DeepEqual(doc.Roots, []string{"/Users/me/work/shop"}) {
-		t.Errorf("roots = %v", doc.Roots)
-	}
-	if !reflect.DeepEqual(doc.Runtimes, wantRuntimes) {
-		t.Errorf("runtimes =\n%v\nwant\n%v", doc.Runtimes, wantRuntimes)
-	}
-	if !reflect.DeepEqual(doc.Projects, wantProjects) {
-		t.Errorf("projects =\n%v\nwant\n%v", doc.Projects, wantProjects)
-	}
+	assert.Equal(t, []string{"/Users/me/work/shop"}, doc.Roots, "roots")
+	assert.Equal(t, wantRuntimes, doc.Runtimes, "runtimes")
+	assert.Equal(t, wantProjects, doc.Projects, "projects")
 }
 
 func TestRenderJSON_PathWithShellCharactersIsPlainData(t *testing.T) {
@@ -104,12 +93,9 @@ func TestRenderJSON_PathWithShellCharactersIsPlainData(t *testing.T) {
 	_, doc := renderJSON(t, inv)
 
 	// Assert
-	if got := doc.Projects[0]["path"]; got != path {
-		t.Errorf("path = %v, want %q unchanged", got, path)
-	}
-	if _, found := doc.Projects[0]["install_command"]; found {
-		t.Errorf("project carries a ready-made command line: %v", doc.Projects[0])
-	}
+	require.Len(t, doc.Projects, 1)
+	assert.Equal(t, path, doc.Projects[0]["path"], "path must be unchanged")
+	assert.NotContains(t, doc.Projects[0], "install_command", "project must not carry a ready-made command line")
 }
 
 func TestRenderJSON_EmptyResult(t *testing.T) {
@@ -120,25 +106,19 @@ func TestRenderJSON_EmptyResult(t *testing.T) {
 	raw, doc := renderJSON(t, inv)
 
 	// Assert
-	if !strings.Contains(raw, `"projects": []`) || !strings.Contains(raw, `"runtimes": []`) {
-		t.Errorf("expected empty arrays, not null:\n%s", raw)
-	}
-	if doc.Projects == nil || len(doc.Projects) != 0 {
-		t.Errorf("projects = %#v, want empty array", doc.Projects)
-	}
+	assert.Contains(t, raw, `"projects": []`)
+	assert.Contains(t, raw, `"runtimes": []`)
+	assert.NotNil(t, doc.Projects, "projects must be an empty array, not null")
+	assert.Empty(t, doc.Projects)
 }
 
 func TestRenderJSON_PathAndRuntimeAcceptedByInstallFlags(t *testing.T) {
 	// Arrange
 	root := t.TempDir()
 	api := filepath.Join(root, "My Apps $(echo hi)", "api")
-	if err := os.MkdirAll(api, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(api, 0o755))
 	for _, marker := range []string{"package.json", "requirements.txt"} {
-		if err := os.WriteFile(filepath.Join(api, marker), []byte("{}"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, os.WriteFile(filepath.Join(api, marker), []byte("{}"), 0o644))
 	}
 	inv := otel.ProjectInventory{
 		Roots: []string{root},
@@ -156,12 +136,9 @@ func TestRenderJSON_PathAndRuntimeAcceptedByInstallFlags(t *testing.T) {
 		path, _ := project["path"].(string)
 		runtimeID, _ := project["runtime"].(string)
 		got, err := otel.ResolveProjectRuntime(path, runtimeID)
-		if err != nil {
-			t.Errorf("--project %q --runtime %q rejected: %v", path, runtimeID, err)
+		if !assert.NoError(t, err, "--project %q --runtime %q rejected", path, runtimeID) {
 			continue
 		}
-		if string(got) != runtimeID {
-			t.Errorf("--project %q --runtime %q resolved to %q", path, runtimeID, got)
-		}
+		assert.Equal(t, runtimeID, string(got), "runtime resolved for --project %q --runtime %q", path, runtimeID)
 	}
 }
