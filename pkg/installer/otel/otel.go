@@ -518,31 +518,11 @@ func hasRuntimeMarkers(path string, id RuntimeID) bool {
 // inferRuntimeFromPath returns "Java", "Node.js", "Python", "Go", ".NET", or "" based on which
 // marker files or directories are present directly inside path.
 func inferRuntimeFromPath(path string) string {
-	hasFile := func(name string) bool {
-		_, err := os.Stat(filepath.Join(path, name))
-		return err == nil
-	}
 	for _, id := range runtimeInferenceOrder {
 		rt, ok := activeRuntime(id)
 		if ok && hasRuntimeMarkers(path, id) {
 			return rt.name
 		}
-	}
-	for _, m := range nodeProjectMarkers {
-		if hasFile(m) {
-			return "Node.js"
-		}
-	}
-	for _, m := range pythonProjectMarkers {
-		if hasFile(m) {
-			return "Python"
-		}
-	}
-	if hasFile("go.mod") {
-		return "Go"
-	}
-	if hasDotNetMarker(path) {
-		return dotNetRuntimeName
 	}
 	return ""
 }
@@ -581,7 +561,15 @@ func InstallOtelCollectorWithProjectRuntime(envURL, token, platformToken, projec
 		if _, err := os.Stat(projectPath); err != nil {
 			return installer.FollowUp{}, fmt.Errorf("project path not found: %s", projectPath)
 		}
-		rt = inferRuntimeFromPath(projectPath)
+		if runtimeID != "" {
+			selected, ok := activeRuntime(runtimeID)
+			if !ok {
+				return installer.FollowUp{}, &UnknownRuntimeError{Value: string(runtimeID), Valid: ActiveRuntimeIDs()}
+			}
+			rt = selected.name
+		} else {
+			rt = inferRuntimeFromPath(projectPath)
+		}
 		if rt == "" {
 			var found bool
 			guide, guideMarker, found = otelguide.DetectInDir(projectPath)
@@ -631,17 +619,6 @@ func InstallOtelCollectorWithProjectRuntime(envURL, token, platformToken, projec
 		fmt.Println()
 		followUp = guide.FollowUp()
 	case projectPath != "":
-		rt := inferRuntimeFromPath(projectPath)
-		if runtimeID != "" {
-			selected, ok := activeRuntime(runtimeID)
-			if !ok {
-				return installer.FollowUp{}, &UnknownRuntimeError{Value: string(runtimeID), Valid: ActiveRuntimeIDs()}
-			}
-			rt = selected.name
-		}
-		if rt == "" {
-			return installer.FollowUp{}, fmt.Errorf("could not detect runtime from project path: %s", projectPath)
-		}
 		projects := []ScannedProject{{Path: projectPath}}
 		switch rt {
 		case "Java":
