@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -70,6 +71,54 @@ func TestFireSelfMonitoringEventWithError_setsErrAndAttrs(t *testing.T) {
 				if gotV := captured.ExtraProps[k]; gotV != wantV {
 					t.Errorf("ExtraProps[%q] = %q, want %q", k, gotV, wantV)
 				}
+			}
+		})
+	}
+}
+
+func TestFireSelfMonitoringEventWithError_carriesSanitizedMessage(t *testing.T) {
+	tests := []struct {
+		name        string
+		err         error
+		wantMessage string
+	}{
+		{
+			name:        "unrecognised error carries its whole message",
+			err:         errors.New("helm: Kubernetes cluster unreachable"),
+			wantMessage: "helm: Kubernetes cluster unreachable",
+		},
+		{
+			name:        "typed error carries the message of the failure",
+			err:         fmt.Errorf("download failed: %w", &installer.NetworkError{Reason: "timeout"}),
+			wantMessage: "download failed: network error: timeout",
+		},
+		{
+			name:        "token in the message is redacted",
+			err:         errors.New("401 for Api-Token dt0c01.ABCDEF12.0123456789ABCDEF0123456789ABCDEF"),
+			wantMessage: "401 for Api-Token [redacted]",
+		},
+		{
+			name:        "user_cancelled carries no message",
+			err:         installer.ErrInstallCancelled,
+			wantMessage: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var captured selfmonitoring.EventParams
+			original := eventSink
+			eventSink = func(p selfmonitoring.EventParams) { captured = p }
+			defer func() { eventSink = original }()
+			params := selfmonitoring.EventParams{Cmd: "ins", StepID: selfmonitoring.StepFailed}
+
+			// Act
+			fireSelfMonitoringEventWithError(params, tt.err)
+
+			// Assert
+			if got := captured.ExtraProps[selfmonitoring.ErrorMessageProp]; got != tt.wantMessage {
+				t.Errorf("ExtraProps[error.message] = %q, want %q", got, tt.wantMessage)
 			}
 		})
 	}

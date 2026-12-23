@@ -53,6 +53,13 @@ func fireSelfMonitoringEventWithError(params selfmonitoring.EventParams, err err
 			params.ExtraProps[k] = v
 		}
 	}
+	// A user's own decision to stop is not a failure, so it carries no message.
+	if msg := selfmonitoring.SanitizeErrorMessage(err); msg != "" && errType != installer.ErrTypeUserCancelled {
+		if params.ExtraProps == nil {
+			params.ExtraProps = make(map[string]string, 1)
+		}
+		params.ExtraProps[selfmonitoring.ErrorMessageProp] = msg
+	}
 	fireSelfMonitoringEvent(params)
 }
 
