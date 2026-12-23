@@ -42,3 +42,17 @@ func TestInstallCmd_CancelledSubcommands(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallOtelPerRuntimeCmds_HaveNoRuntimeFlag(t *testing.T) {
+	for _, c := range []*cobra.Command{installOtelPythonCmd, installOtelNodeCmd, installOtelJavaCmd, installOtelGoCmd, installOtelDotnetCmd} {
+		t.Run(c.Name(), func(t *testing.T) {
+			// Act
+			flag := c.Flags().Lookup("runtime")
+
+			// Assert
+			if flag != nil {
+				t.Errorf("%s must not register --runtime", c.Name())
+			}
+		})
+	}
+}

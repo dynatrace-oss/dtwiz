@@ -1,12 +1,15 @@
 package cmd
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer/otel"
 	"github.com/dynatrace-oss/dtwiz/pkg/selfmonitoring"
 )
 
@@ -133,7 +136,7 @@ func TestInstallOtel_ProjectUnsupportedLanguagePassesFollowUp(t *testing.T) {
 
 	var installedProject string
 	rustFollowUp := installer.FollowUp{Title: "Instrument your Rust app", URL: "https://dt-url.net/otel-rust"}
-	installOtelCollectorWithProjectFn = func(_, _, _, projectPath string, _ bool) (installer.FollowUp, error) {
+	installOtelCollectorWithProjectFn = func(_, _, _, projectPath string, _ otel.RuntimeID, _ bool) (installer.FollowUp, error) {
 		installedProject = projectPath
 		return rustFollowUp, nil
 	}
@@ -164,5 +167,93 @@ func TestInstallOtel_ProjectUnsupportedLanguagePassesFollowUp(t *testing.T) {
 	}
 	if !completed {
 		t.Errorf("no %q event fired, got %+v", selfmonitoring.StepCompleted, *events)
+	}
+}
+
+func TestInstallOtelCmd_RuntimeWithoutProjectFailsBeforeCredentials(t *testing.T) {
+	// Arrange
+	captureEvents(t)
+	withCleanCredentialFlags(t)
+	t.Setenv("DT_ENVIRONMENT", "")
+	t.Setenv("DT_PLATFORM_TOKEN", "")
+	origProject, origRuntime := otelProject, otelRuntime
+	t.Cleanup(func() { otelProject, otelRuntime = origProject, origRuntime })
+	otelProject, otelRuntime = "", "java"
+
+	// Act
+	err := installOtelCmd.RunE(installOtelCmd, nil)
+
+	// Assert
+	if err == nil || err.Error() != "--runtime requires --project" {
+		t.Errorf("error = %v, want %q", err, "--runtime requires --project")
+	}
+}
+
+func TestRuntimeFlagError_ClassifiedAsConfigError(t *testing.T) {
+	tests := []struct {
+		name      string
+		err       error
+		wantField string
+	}{
+		{"runtime without project", otel.ErrRuntimeRequiresProject, "project"},
+		{"more than one value", otel.ErrRuntimeSingleValue, "runtime"},
+		{"unknown runtime", &otel.UnknownRuntimeError{Value: "ruby", Valid: otel.ActiveRuntimeIDs()}, "runtime"},
+		{"project path not found", errors.New("project path not found: ./nope"), "runtime"},
+		{"no markers for the runtime", errors.New("no python project markers in ./web"), "runtime"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			errType, attrs := selfmonitoring.ClassifyError(runtimeFlagError(tt.err))
+
+			// Assert
+			if errType != installer.ErrTypeConfigError {
+				t.Errorf("error type = %q, want %q", errType, installer.ErrTypeConfigError)
+			}
+			if attrs["config.missing_fields"] != tt.wantField {
+				t.Errorf("attrs = %v, want config.missing_fields=%s", attrs, tt.wantField)
+			}
+		})
+	}
+}
+
+func TestInstallOtelCmd_RuntimeErrorReportedAsConfigError(t *testing.T) {
+	// Arrange
+	events := captureEvents(t)
+	withCleanCredentialFlags(t)
+	origProject, origRuntime := otelProject, otelRuntime
+	t.Cleanup(func() { otelProject, otelRuntime = origProject, origRuntime })
+	otelProject, otelRuntime = t.TempDir(), "ruby"
+
+	// Act
+	err := installOtelCmd.RunE(installOtelCmd, nil)
+
+	// Assert
+	var unknown *otel.UnknownRuntimeError
+	if !errors.As(err, &unknown) {
+		t.Fatalf("error = %v, want the original unknown runtime error", err)
+	}
+	if len(*events) != 1 {
+		t.Fatalf("expected one event, got %+v", *events)
+	}
+	event := (*events)[0]
+	if event.StepID != selfmonitoring.StepFailed || event.Err != string(installer.ErrTypeConfigError) || event.ExtraProps["config.missing_fields"] != "runtime" {
+		t.Errorf("event = %+v, want failed config_error with config.missing_fields=runtime", event)
+	}
+}
+
+func TestInstallOtelCmd_RuntimeHelpListsAllRuntimes(t *testing.T) {
+	// Arrange
+	captureEvents(t)
+	var buf bytes.Buffer
+	installOtelCmd.SetOut(&buf)
+	t.Cleanup(func() { installOtelCmd.SetOut(nil) })
+
+	// Act
+	installCmd.HelpFunc()(installOtelCmd, nil)
+
+	// Assert
+	if line := runtimeUsageLine(buf.String()); !strings.Contains(line, "python, java, nodejs, go, dotnet") {
+		t.Errorf("--runtime usage = %q, want all five identifiers; help:\n%s", line, buf.String())
 	}
 }

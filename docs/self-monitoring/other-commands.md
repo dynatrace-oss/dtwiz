@@ -1,4 +1,4 @@
-# Help, analyze, recommend, status, and version events
+# Help, analyze, analyze projects, recommend, status, and version events
 
 Each event also carries the [common properties](README.md#common-properties).
 
@@ -29,13 +29,13 @@ invoked
 }
 ```
 
-## analyze, recommend, status, version
+## analyze, analyze projects, recommend, status, version
 
 ```text
 invoked ──▶ completed
 ```
 
-These commands always end with `completed`. When `analyze`, `recommend`, or `status` fail, the `completed` event carries `error: "err"`, without a more specific category.
+These commands always end with `completed`. When `analyze`, `analyze projects`, `recommend`, or `status` fail, the `completed` event carries `error: "err"`, without a more specific category. `analyze projects` reports `command: "analyze"` and `subcommand: "projects"` (title `dtwiz analyze projects`). Its events do not carry the detected projects or their number.
 
 `invoked`:
 
@@ -65,6 +65,23 @@ These commands always end with `completed`. When `analyze`, `recommend`, or `sta
     "mode": "tty",
     "os": "darwin",
     "command": "status"
+  }
+}
+```
+
+`completed` of `dtwiz analyze projects`:
+
+```json
+{
+  "title": "dtwiz analyze projects",
+  "properties": {
+    "executionId": "c19",
+    "step": "completed",
+    "version": "1.20.0",
+    "mode": "non-tty",
+    "os": "linux",
+    "command": "analyze",
+    "subcommand": "projects"
   }
 }
 ```

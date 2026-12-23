@@ -38,27 +38,28 @@
       "description": "dtwiz command",
       "default": "setup",
       "options": [
-        "setup",
+        "auth",
         "analyze",
-        "recommend",
-        "status",
-        "watch",
-        "version",
         "install",
+        "recommend",
+        "setup",
+        "status",
+        "uninstall",
         "update",
-        "uninstall"
+        "version",
+        "watch",
       ]
     },
     {
       "id": "subcommand",
       "type": "promptString",
-      "description": "Subcommand/method, e.g. otel, kubernetes (empty for setup, analyze, recommend, status, watch, version)",
+      "description": "Subcommand/method, e.g. otel, kubernetes, or projects for analyze (empty for setup, bare analyze, recommend, status, watch, version)",
       "default": ""
     },
     {
       "id": "flags",
       "type": "promptString",
-      "description": "Flags/args, e.g. --dry-run --experimental --from 1h (may be empty)",
+      "description": "Flags/args, e.g. --dry-run --experimental --from 1h, or --dir ~/work/shop --runtime java,go --json for analyze projects (may be empty)",
       "default": ""
     },
     {

@@ -136,6 +136,7 @@ func TestShortSub(t *testing.T) {
 		{"otel-node", "otln"},
 		{"otel-java", "otlj"},
 		{"otel-collector", "otlc"},
+		{"projects", "prj"},
 		{"unknown-sub", "unknown-sub"}, // pass-through for unmapped names
 	}
 	for _, tt := range tests {
