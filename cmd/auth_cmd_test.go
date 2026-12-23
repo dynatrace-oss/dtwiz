@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Dynatrace/dtctl/sdk/session"
 	"github.com/adrg/xdg"
-	"github.com/dynatrace-oss/dtctl/sdk/session"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/oauth"

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	sdkextension "github.com/dynatrace-oss/dtctl/sdk/api/extension"
-	"github.com/dynatrace-oss/dtctl/sdk/httpclient"
+	sdkextension "github.com/Dynatrace/dtctl/sdk/api/extension"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 type Version = sdkextension.ExtensionVersion
