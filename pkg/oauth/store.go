@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/dynatrace-oss/dtctl/sdk/urls"
+	"github.com/Dynatrace/dtctl/sdk/urls"
 	"github.com/zalando/go-keyring"
 )
 

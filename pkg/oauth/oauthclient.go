@@ -3,7 +3,7 @@ package oauth
 import (
 	"os"
 
-	"github.com/dynatrace-oss/dtctl/sdk/session"
+	"github.com/Dynatrace/dtctl/sdk/session"
 )
 
 // EnvClientID overrides dtwiz's OAuth client ID. It is meant for testing a

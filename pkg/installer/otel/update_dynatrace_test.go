@@ -14,7 +14,7 @@ import (
 
 	"github.com/fatih/color"
 
-	"github.com/dynatrace-oss/dtctl/sdk/auth"
+	"github.com/Dynatrace/dtctl/sdk/auth"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 )

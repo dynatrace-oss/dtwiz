@@ -3,7 +3,7 @@ package oauth
 import (
 	"os"
 
-	"github.com/dynatrace-oss/dtctl/sdk/session"
+	"github.com/Dynatrace/dtctl/sdk/session"
 )
 
 // DtctlEnvironment returns the environment of dtctl's current context, or ""
