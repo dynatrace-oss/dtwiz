@@ -10,8 +10,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/dynatrace-oss/dtctl/sdk/httpclient"
-	"github.com/dynatrace-oss/dtctl/sdk/session"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
+	"github.com/Dynatrace/dtctl/sdk/session"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )

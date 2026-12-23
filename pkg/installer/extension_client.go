@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dynatrace-oss/dtctl/sdk/api/extension"
-	"github.com/dynatrace-oss/dtctl/sdk/api/settings"
-	"github.com/dynatrace-oss/dtctl/sdk/httpclient"
+	"github.com/Dynatrace/dtctl/sdk/api/extension"
+	"github.com/Dynatrace/dtctl/sdk/api/settings"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )

@@ -28,7 +28,7 @@ import (
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 
-	"github.com/dynatrace-oss/dtctl/sdk/auth"
+	"github.com/Dynatrace/dtctl/sdk/auth"
 )
 
 //go:embed otel.tmpl

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dynatrace-oss/dtctl/sdk/session"
+	"github.com/Dynatrace/dtctl/sdk/session"
 )
 
 func TestDtctlEnvironment_NoConfig_ReturnsEmpty(t *testing.T) {
