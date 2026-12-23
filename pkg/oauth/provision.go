@@ -138,6 +138,27 @@ func (c *Client) PlatformToken(ctx context.Context, environment string) (*Platfo
 	return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName, Created: true}, nil
 }
 
+// DiscardPlatformToken drops dtwiz's stored platform token for environment, so
+// the next PlatformToken call creates a new one. Use it when the tenant rejects
+// the token, for example because an admin deleted its service user. The
+// service user is kept: if it is gone, PlatformToken creates a new one. It
+// returns ErrNoSession when dtwiz isn't logged in to environment.
+func DiscardPlatformToken(environment string) error {
+	ix, err := loadIndex()
+	if err != nil {
+		return err
+	}
+	r := ix.find(normalize(environment))
+	if r == nil {
+		return ErrNoSession
+	}
+	if err := deleteSecret(r, secretPlatformToken); err != nil {
+		return fmt.Errorf("remove dtwiz's platform token: %w", err)
+	}
+	r.TokenVersion = 0
+	return ix.save()
+}
+
 // newServiceUser creates dtwiz's service user and saves it in r at once: the
 // tenant API can't list service users, so a lost UUID would mean a second
 // service user on the next run.
