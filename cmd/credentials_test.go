@@ -306,6 +306,34 @@ func TestGetDtEnvironment_NewTokenNotYetAccepted_Waits(t *testing.T) {
 	}
 }
 
+func TestWaitUntilAccepted_NeverAccepted_ReturnsWhenContextEnds(t *testing.T) {
+	// Arrange
+	checks := 0
+	stubCheckLoginToken(t, func(string, string) error {
+		checks++
+		return fmt.Errorf("platform token: rejected: %w", &installer.AuthError{Reason: "invalid_token"})
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	done := make(chan struct{})
+
+	// Act
+	go func() {
+		captureAuthOutput(t, func() { waitUntilAccepted(ctx, testEnv, testDtwizToken) })
+		close(done)
+	}()
+
+	// Assert
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("waitUntilAccepted did not return after its context ended")
+	}
+	if checks < 2 {
+		t.Errorf("token checked %d times, want more than once", checks)
+	}
+}
+
 func TestGetDtEnvironment_StoredTokenCheckFails_KeepsToken(t *testing.T) {
 	// Arrange
 	loggedIn(t)
