@@ -25,7 +25,7 @@
 
 ## 6. Service-user token
 
-- [ ] 6.1 Provision the dtwiz token: create or find the service user, bind the DtWiz Ingestion User policy (treating "binding already exists" as success), create the platform token with the README scope list and a scope-list version, and store it in the keyring with the SDK's file fallback. Include the permission check and the pasted-token fallback. Verify with tests against a fake IAM API for each scenario in the spec's "Service-user platform token" requirement.
+- [x] 6.1 Provision the dtwiz token: create or find the service user, bind the DtWiz Ingestion User policy (treating "binding already exists" as success), create the platform token with the README scope list and a scope-list version, and store it in the keyring with the SDK's file fallback. When the tenant refuses with 403, name the missing permissions and point to a QuickStart token through `--platform-token` or `DT_PLATFORM_TOKEN`. Verify with tests against a fake IAM API for each scenario in the spec's "Service-user platform token" requirement. Checking permissions before provisioning moved to the `oauth-permission-check` change, because it waits on a platform API.
 
 ## 7. Integration check
 
