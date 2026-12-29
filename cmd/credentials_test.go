@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Dynatrace/dtctl/sdk/session"
 
@@ -197,12 +198,45 @@ func TestGetDtEnvironment_ProvisioningForbidden_NamesPermissions(t *testing.T) {
 	}
 }
 
+// ageTokens moves the clock past minReplaceAge, so a token created by the
+// test counts as old.
+func ageTokens(t *testing.T) {
+	t.Helper()
+	orig := now
+	now = func() time.Time { return time.Now().Add(2 * minReplaceAge) }
+	t.Cleanup(func() { now = orig })
+}
+
+func TestGetDtEnvironment_RecentTokenRejected_KeepsToken(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	setEnvironmentFlag(t, testEnv)
+	stubCheckLoginToken(t, func(string, string) error {
+		return fmt.Errorf("platform token: rejected: %w", &installer.AuthError{Reason: "invalid_token"})
+	})
+
+	// Act
+	_, _, tok, err := getDtEnvironment()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if tok != testDtwizToken {
+		t.Errorf("token = %q, want the recent token %q kept", tok, testDtwizToken)
+	}
+	if stored, err := oauth.StoredPlatformToken(testEnv); err != nil || stored.Token != testDtwizToken {
+		t.Errorf("stored token changed: %v (err %v)", stored, err)
+	}
+}
+
 func TestGetDtEnvironment_StoredTokenRejected_CreatesNewToken(t *testing.T) {
 	// A deleted token gets 403 (invalid_token); a 401 counts too.
 	for _, reason := range []string{"invalid_token", "authentication_failed"} {
 		t.Run(reason, func(t *testing.T) {
 			// Arrange
 			loggedIn(t)
+			ageTokens(t)
 			setEnvironmentFlag(t, testEnv)
 			var checked []string
 			stubCheckLoginToken(t, func(_, token string) error {
@@ -238,6 +272,7 @@ func TestGetDtEnvironment_StoredTokenRejected_CreatesNewToken(t *testing.T) {
 func TestGetDtEnvironment_NewTokenNotYetAccepted_Waits(t *testing.T) {
 	// Arrange
 	loggedIn(t)
+	ageTokens(t)
 	setEnvironmentFlag(t, testEnv)
 	want := testDtwizToken + "-2"
 	newTokenChecks := 0

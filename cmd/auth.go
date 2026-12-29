@@ -205,6 +205,9 @@ func checkAccessToken(envURL, token string) error {
 const platformTokenProbePath = "/platform/storage/query/v1/query:verify"
 
 // checkPlatformToken validates the platform token by verifying (not executing) a DQL statement.
+// Its invalid_token result (a 403) drives replacing dtwiz's own platform token
+// (see tokenRejected in credentials.go), so changing that mapping must keep
+// that in mind.
 func checkPlatformToken(envURL, token string) error {
 	appsURL := strings.TrimRight(installer.AppsURL(envURL), "/")
 	queryURL := appsURL + platformTokenProbePath

@@ -45,6 +45,9 @@ type record struct {
 	// TokenVersion is the TokenScopesVersion of the stored platform token, or
 	// 0 when none is stored.
 	TokenVersion int `json:"token_version,omitempty"`
+	// TokenCreatedAt is when dtwiz created the stored platform token. It is
+	// zero for tokens stored before dtwiz recorded it.
+	TokenCreatedAt time.Time `json:"token_created_at,omitzero"`
 }
 
 func (r *record) session() *Session {

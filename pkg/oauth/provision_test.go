@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/zalando/go-keyring"
 )
@@ -211,6 +212,35 @@ func TestPlatformToken_Stored_ReusedWithoutCalls(t *testing.T) {
 	}
 	if len(iam.users) != 1 || len(iam.tokens) != 1 || auth.refreshes != refreshes {
 		t.Errorf("reuse made calls: %d service users, %d tokens, %d refreshes", len(iam.users), len(iam.tokens), auth.refreshes-refreshes)
+	}
+}
+
+func TestPlatformToken_RecordsCreationTime(t *testing.T) {
+	// Arrange
+	isolate(t)
+	client := provisionClient(t, &fakeAuth{}, &fakeIAM{})
+	before := time.Now()
+
+	// Act
+	created, err := client.PlatformToken(context.Background(), testEnv)
+	if err != nil {
+		t.Fatalf("PlatformToken: %v", err)
+	}
+	loaded, err := client.PlatformToken(context.Background(), testEnv)
+	if err != nil {
+		t.Fatalf("second PlatformToken: %v", err)
+	}
+	stored, err := StoredPlatformToken(testEnv)
+	if err != nil {
+		t.Fatalf("StoredPlatformToken: %v", err)
+	}
+
+	// Assert
+	if created.CreatedAt.Before(before.Add(-time.Second)) || time.Since(created.CreatedAt) > time.Minute {
+		t.Errorf("CreatedAt = %v, want about now", created.CreatedAt)
+	}
+	if !loaded.CreatedAt.Equal(created.CreatedAt) || !stored.CreatedAt.Equal(created.CreatedAt) {
+		t.Errorf("loaded %v and stored %v, want the creation time %v", loaded.CreatedAt, stored.CreatedAt, created.CreatedAt)
 	}
 }
 

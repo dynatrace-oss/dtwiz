@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 	"github.com/Dynatrace/dtctl/sdk/session"
@@ -71,6 +72,9 @@ type PlatformToken struct {
 	ServiceUserName string
 	// Created is true when the token was created by this call, not loaded.
 	Created bool
+	// CreatedAt is when dtwiz created the token, or the zero time for a token
+	// stored before dtwiz recorded it.
+	CreatedAt time.Time
 }
 
 // PlatformToken returns dtwiz's platform token for environment. A stored token
@@ -90,7 +94,7 @@ func (c *Client) PlatformToken(ctx context.Context, environment string) (*Platfo
 	if r.TokenVersion == TokenScopesVersion {
 		token, err := loadSecret(r, secretPlatformToken)
 		if err == nil {
-			return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName}, nil
+			return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName, CreatedAt: r.TokenCreatedAt}, nil
 		}
 		if !errors.Is(err, ErrNoSession) {
 			return nil, fmt.Errorf("read dtwiz's platform token: %w", err)
@@ -131,11 +135,11 @@ func (c *Client) PlatformToken(ctx context.Context, environment string) (*Platfo
 	if err := saveSecret(r, secretPlatformToken, token); err != nil {
 		return nil, fmt.Errorf("store dtwiz's platform token: %w", err)
 	}
-	r.TokenVersion = TokenScopesVersion
+	r.TokenVersion, r.TokenCreatedAt = TokenScopesVersion, time.Now().UTC()
 	if err := ix.save(); err != nil {
 		return nil, err
 	}
-	return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName, Created: true}, nil
+	return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName, Created: true, CreatedAt: r.TokenCreatedAt}, nil
 }
 
 // DiscardPlatformToken drops dtwiz's stored platform token for environment, so
@@ -155,7 +159,7 @@ func DiscardPlatformToken(environment string) error {
 	if err := deleteSecret(r, secretPlatformToken); err != nil {
 		return fmt.Errorf("remove dtwiz's platform token: %w", err)
 	}
-	r.TokenVersion = 0
+	r.TokenVersion, r.TokenCreatedAt = 0, time.Time{}
 	return ix.save()
 }
 

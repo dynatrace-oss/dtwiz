@@ -16,6 +16,14 @@ import (
 // provisionTimeout bounds creating dtwiz's platform token when a command needs it.
 const provisionTimeout = time.Minute
 
+// minReplaceAge is how old dtwiz's platform token must be before dtwiz replaces
+// it for being rejected. A probe that is rejected for a healthy token, say
+// through a tenant policy, would otherwise create a new token on every command.
+const minReplaceAge = 5 * time.Minute
+
+// now returns the current time. A variable so tests can move the clock.
+var now = time.Now
+
 // loginEnvironment returns the environment for dtwiz's own platform token:
 // --environment or DT_ENVIRONMENT, else dtctl's current context when dtwiz is
 // logged in to it. It returns "" when dtwiz isn't logged in to that environment.
@@ -55,15 +63,19 @@ func loginPlatformToken() (envURL, token string, err error) {
 		return "", "", err
 	}
 	if !t.Created && tokenRejected(checkLoginToken(envURL, t.Token)) {
-		// The token no longer works, for example because an admin deleted
-		// its service user. dtwiz creates a new one rather than failing until
-		// the next login.
-		logger.Verbose("the tenant rejected dtwiz's platform token, creating a new one", "service_user", t.ServiceUser)
-		if err := oauth.DiscardPlatformToken(appsURL); err != nil {
-			return "", "", err
-		}
-		if t, err = platformTokenFromLogin(ctx, client, appsURL); err != nil {
-			return "", "", err
+		if age := now().Sub(t.CreatedAt); age < minReplaceAge {
+			logger.Verbose("the tenant rejected dtwiz's platform token, but it is only minutes old, keeping it", "age", age.Round(time.Second))
+		} else {
+			// The token no longer works, for example because an admin
+			// deleted its service user. dtwiz creates a new one rather than
+			// failing until the next login.
+			logger.Verbose("the tenant rejected dtwiz's platform token, creating a new one", "service_user", t.ServiceUser)
+			if err := oauth.DiscardPlatformToken(appsURL); err != nil {
+				return "", "", err
+			}
+			if t, err = platformTokenFromLogin(ctx, client, appsURL); err != nil {
+				return "", "", err
+			}
 		}
 	}
 	if t.Created {
