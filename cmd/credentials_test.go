@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,6 +70,7 @@ func loggedIn(t *testing.T) {
 		t.Fatalf("login: %v", err)
 	}
 	clearPlatformToken(t)
+	resetAcceptedProbe(t)
 }
 
 func TestGetDtEnvironment_LoggedIn_UsesDtwizToken(t *testing.T) {
@@ -227,6 +230,70 @@ func TestGetDtEnvironment_RecentTokenRejected_KeepsToken(t *testing.T) {
 	}
 	if stored, err := oauth.StoredPlatformToken(testEnv); err != nil || stored.Token != testDtwizToken {
 		t.Errorf("stored token changed: %v (err %v)", stored, err)
+	}
+}
+
+// resetAcceptedProbe clears the remembered probe around a test.
+func resetAcceptedProbe(t *testing.T) {
+	t.Helper()
+	acceptedProbe = probeKey{}
+	t.Cleanup(func() { acceptedProbe = probeKey{} })
+}
+
+func TestGetDtEnvironment_StoredTokenAccepted_NotProbedAgain(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	setEnvironmentFlag(t, testEnv)
+	stubCheckLoginToken(t, func(string, string) error { return nil })
+	probes := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { probes++ }))
+	defer srv.Close()
+
+	// Act
+	_, _, tok, err := getDtEnvironment()
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if acceptedProbe != (probeKey{testEnv, tok}) {
+		t.Fatalf("remembered %+v, want the accepted stored token", acceptedProbe)
+	}
+	acceptedProbe = probeKey{srv.URL, tok} // the test tenant stands in for testEnv
+	errAccepted := checkPlatformToken(srv.URL, tok)
+	errOther := checkPlatformToken(srv.URL, tok+"-other")
+
+	// Assert
+	if errAccepted != nil || probes != 1 {
+		t.Errorf("got %d probes (err %v), want one, for the other token only", probes, errAccepted)
+	}
+	if errOther != nil {
+		t.Errorf("probe of the other token failed: %v", errOther)
+	}
+}
+
+func TestGetDtEnvironment_NewToken_NotRemembered(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	ageTokens(t)
+	setEnvironmentFlag(t, testEnv)
+	stubCheckLoginToken(t, func(_, token string) error {
+		if token == testDtwizToken {
+			return fmt.Errorf("platform token: rejected: %w", &installer.AuthError{Reason: "invalid_token"})
+		}
+		return nil
+	})
+
+	// Act
+	_, _, tok, err := getDtEnvironment()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if tok != testDtwizToken+"-2" {
+		t.Fatalf("token = %q, want the new token", tok)
+	}
+	if acceptedProbe != (probeKey{}) {
+		t.Error("the new token was remembered as probed, so the command would not check it")
 	}
 }
 

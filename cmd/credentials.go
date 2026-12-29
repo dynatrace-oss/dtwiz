@@ -63,7 +63,13 @@ func loginPlatformToken() (envURL, token string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	if !t.Created && tokenRejected(checkLoginToken(envURL, t.Token)) {
+	var probeErr error
+	if !t.Created {
+		if probeErr = checkLoginToken(envURL, t.Token); probeErr == nil {
+			acceptedProbe = probeKey{envURL, t.Token}
+		}
+	}
+	if tokenRejected(probeErr) {
 		if age := now().Sub(t.CreatedAt); age < minReplaceAge {
 			logger.Verbose("the tenant rejected dtwiz's platform token, but it is only minutes old, keeping it", "age", age.Round(time.Second))
 		} else {
