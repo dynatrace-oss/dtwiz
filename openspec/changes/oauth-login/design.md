@@ -126,7 +126,7 @@ Registered like the other flags: global on root, off by default, described as "e
 - **Client registrations.** dtwiz's three OAuth clients are registered (live since 2026-12-07). A scope added to dtwiz's list has to be added to the registrations first, or SSO rejects the login. `DTWIZ_OAUTH_CLIENT_ID` points a test build at a registration under review.
 - **Two logins for users of both tools.** dtwiz and dtctl don't share a session. With an SSO session in the browser, the second login is a redirect, not a password prompt.
 - **Reserved tenant API.** QuickStart uses `platform-reserved` endpoints. Task 1.2 showed a CLI client can call them, but they are not a published API and could change.
-- **Provisioning needs IAM rights.** Creating service users and bindings requires permissions not every user has, and SSO silently drops the scopes the user isn't permitted. dtwiz names the missing scopes after login, checks again before provisioning, and falls back to asking for a QuickStart token.
+- **Provisioning needs IAM rights.** Creating service users and bindings requires permissions not every user has, and SSO silently drops the scopes the user isn't permitted. dtwiz names the missing scopes after login and, when provisioning gets a 403, falls back to asking for a QuickStart token. A permission check before provisioning moved to the `oauth-permission-check` change.
 - **Sandboxed shells can't read the macOS keychain.** This already happens with dtctl inside AI-agent sandboxes. `DTWIZ_TOKEN_STORAGE=file` works around it, and the keyring error points to it.
 - **Policy UUID per stage.** QuickStart hard-codes the DtWiz Ingestion User policy UUID for dev, sprint and prod. dtwiz uses the same three fixed values; no lookup is needed.
 
