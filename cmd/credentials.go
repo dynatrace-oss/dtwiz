@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dynatrace-oss/dtwiz/pkg/display"
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
 	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
@@ -80,7 +81,9 @@ func loginPlatformToken() (envURL, token string, err error) {
 	}
 	if t.Created {
 		logger.Verbose("created dtwiz's platform token", "service_user", t.ServiceUser)
-		waitUntilAccepted(ctx, envURL, t.Token)
+		waitCtx, cancelWait := context.WithTimeout(context.Background(), tokenWaitTimeout)
+		defer cancelWait()
+		waitUntilAccepted(waitCtx, envURL, t.Token)
 	}
 	return envURL, t.Token, nil
 }
@@ -89,16 +92,27 @@ func loginPlatformToken() (envURL, token string, err error) {
 // variable so tests can shorten it.
 var tokenWaitInterval = 2 * time.Second
 
+// tokenWaitTimeout bounds waitUntilAccepted, separately from provisionTimeout
+// so a slow token creation doesn't shorten the wait.
+const tokenWaitTimeout = 30 * time.Second
+
 // waitUntilAccepted waits until the tenant accepts a token dtwiz just created:
 // for a few seconds after creation it rejects it with 403. It gives up when
 // ctx ends and leaves any error to the command's own credential check.
 func waitUntilAccepted(ctx context.Context, envURL, token string) {
-	for tokenRejected(checkLoginToken(envURL, token)) {
-		logger.Verbose("waiting for the tenant to accept dtwiz's new platform token")
+	if !tokenRejected(checkLoginToken(envURL, token)) {
+		return
+	}
+	display.Println("Waiting for the tenant to accept the new platform token…")
+	for {
 		select {
 		case <-ctx.Done():
+			logger.Warn(fmt.Sprintf("the tenant did not accept the new platform token within %s", tokenWaitTimeout))
 			return
 		case <-time.After(tokenWaitInterval):
+		}
+		if !tokenRejected(checkLoginToken(envURL, token)) {
+			return
 		}
 	}
 }

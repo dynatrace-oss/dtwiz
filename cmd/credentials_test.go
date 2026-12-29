@@ -287,7 +287,9 @@ func TestGetDtEnvironment_NewTokenNotYetAccepted_Waits(t *testing.T) {
 	})
 
 	// Act
-	_, _, tok, err := getDtEnvironment()
+	var tok string
+	var err error
+	out := captureAuthOutput(t, func() { _, _, tok, err = getDtEnvironment() })
 
 	// Assert
 	if err != nil {
@@ -298,6 +300,9 @@ func TestGetDtEnvironment_NewTokenNotYetAccepted_Waits(t *testing.T) {
 	}
 	if newTokenChecks != 3 {
 		t.Errorf("new token checked %d times, want 3 (rejected twice, then accepted)", newTokenChecks)
+	}
+	if strings.Count(out, "Waiting for the tenant to accept the new platform token") != 1 {
+		t.Errorf("output = %q, want the waiting line once", out)
 	}
 }
 
