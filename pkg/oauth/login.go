@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dynatrace-oss/dtctl/sdk/session"
-	"github.com/dynatrace-oss/dtctl/sdk/urls"
+	"github.com/Dynatrace/dtctl/sdk/session"
+	"github.com/Dynatrace/dtctl/sdk/urls"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/logger"
 )

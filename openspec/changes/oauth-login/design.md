@@ -6,7 +6,7 @@ dtwiz reads credentials in `getDtEnvironment` (`cmd/auth.go`): the environment U
 
 Most users get that token from the QuickStart app on their tenant. QuickStart creates a dedicated service user for the person, binds the **DtWiz Ingestion User** policy to it (provisioned by default on customer tenants), and creates a platform token on the service user's behalf with dtwiz's combined scope list. It stores one token per user and regenerates it when the scope list changes.
 
-dtwiz already depends on the dtctl SDK (`github.com/dynatrace-oss/dtctl/sdk` v0.45.0) for `auth`, `httpclient`, `urls`, `settings`, `extension` and `query`. The SDK's `session` package has what a login needs:
+dtwiz already depends on the dtctl SDK (`github.com/Dynatrace/dtctl/sdk` v0.45.0) for `auth`, `httpclient`, `urls`, `settings`, `extension` and `query`. The SDK's `session` package has what a login needs:
 
 - `OAuthFlow.Start`: browser authorization-code flow with PKCE and a local callback server.
 - `TokenManager`: stores tokens in the OS keyring (or a file, with `DTCTL_TOKEN_STORAGE=file`) and refreshes them.

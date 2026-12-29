@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/dynatrace-oss/dtctl/sdk/auth"
+	"github.com/Dynatrace/dtctl/sdk/auth"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/display"
 )

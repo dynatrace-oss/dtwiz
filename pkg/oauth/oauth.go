@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dynatrace-oss/dtctl/sdk/urls"
+	"github.com/Dynatrace/dtctl/sdk/urls"
 )
 
 // Scopes is what dtwiz requests at login. The session only provisions dtwiz's

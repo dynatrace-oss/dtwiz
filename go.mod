@@ -1,10 +1,10 @@
 module github.com/dynatrace-oss/dtwiz
 
-go 1.26.10
+go 1.26.12
 
 require (
+	github.com/Dynatrace/dtctl/sdk v0.50.0
 	github.com/adrg/xdg v0.5.3
-	github.com/dynatrace-oss/dtctl/sdk v0.45.0
 	github.com/fatih/color v1.19.0
 	github.com/go-resty/resty/v2 v2.17.2
 	github.com/spf13/cobra v1.10.2
@@ -24,5 +24,5 @@ require (
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
-	golang.org/x/net v0.60.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 )
