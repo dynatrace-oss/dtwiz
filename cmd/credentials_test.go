@@ -218,8 +218,11 @@ func TestGetDtEnvironment_RecentTokenRejected_KeepsToken(t *testing.T) {
 		return fmt.Errorf("platform token: rejected: %w", &installer.AuthError{Reason: "invalid_token"})
 	})
 
+	var tok string
+	var err error
+
 	// Act
-	_, _, tok, err := getDtEnvironment()
+	out := captureAuthOutput(t, func() { _, _, tok, err = getDtEnvironment() })
 
 	// Assert
 	if err != nil {
@@ -230,6 +233,9 @@ func TestGetDtEnvironment_RecentTokenRejected_KeepsToken(t *testing.T) {
 	}
 	if stored, err := oauth.StoredPlatformToken(testEnv); err != nil || stored.Token != testDtwizToken {
 		t.Errorf("stored token changed: %v (err %v)", stored, err)
+	}
+	if !strings.Contains(out, "The tenant rejected dtwiz's platform token") {
+		t.Errorf("output does not warn that the token was rejected:\n%s", out)
 	}
 }
 
@@ -314,8 +320,11 @@ func TestGetDtEnvironment_StoredTokenRejected_CreatesNewToken(t *testing.T) {
 				return fmt.Errorf("platform token: rejected: %w", &installer.AuthError{Reason: reason})
 			})
 
+			var tok string
+			var err error
+
 			// Act
-			_, _, tok, err := getDtEnvironment()
+			out := captureAuthOutput(t, func() { _, _, tok, err = getDtEnvironment() })
 
 			// Assert
 			if err != nil {
@@ -331,6 +340,9 @@ func TestGetDtEnvironment_StoredTokenRejected_CreatesNewToken(t *testing.T) {
 			stored, err := oauth.StoredPlatformToken(testEnv)
 			if err != nil || stored.Token != want {
 				t.Errorf("stored token = %v (err %v), want %q", stored, err, want)
+			}
+			if !strings.Contains(out, "creating a new one") {
+				t.Errorf("output does not say a new token is created:\n%s", out)
 			}
 		})
 	}

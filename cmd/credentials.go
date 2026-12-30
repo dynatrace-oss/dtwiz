@@ -72,11 +72,13 @@ func loginPlatformToken() (envURL, token string, err error) {
 	if tokenRejected(probeErr) {
 		if age := now().Sub(t.CreatedAt); age < minReplaceAge {
 			logger.Verbose("the tenant rejected dtwiz's platform token, but it is only minutes old, keeping it", "age", age.Round(time.Second))
+			display.PrintlnColored(display.ColorWarning, "⚠ The tenant rejected dtwiz's platform token. If you just deleted it, retry in a few minutes.")
 		} else {
 			// The token no longer works, for example because an admin
 			// deleted its service user. dtwiz creates a new one rather than
 			// failing until the next login.
-			logger.Verbose("the tenant rejected dtwiz's platform token, creating a new one", "service_user", t.ServiceUser)
+			logger.Verbose("replacing dtwiz's platform token", "service_user", t.ServiceUser)
+			display.Println("The tenant rejected dtwiz's platform token, creating a new one…")
 			if err := oauth.DiscardPlatformToken(appsURL); err != nil {
 				return "", "", err
 			}

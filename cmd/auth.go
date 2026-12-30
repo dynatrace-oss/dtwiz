@@ -246,7 +246,7 @@ func checkPlatformToken(envURL, token string) error {
 		return fmt.Errorf("platform token: authentication failed: %w",
 			&installer.AuthError{Reason: "authentication_failed"})
 	case errors.Is(apiErr, httpclient.ErrForbidden):
-		return fmt.Errorf("platform token: insufficient permissions: %w",
+		return fmt.Errorf("platform token: the tenant rejected it (403): it lacks a scope dtwiz needs or was deleted: %w",
 			&installer.AuthError{Reason: "invalid_token"})
 	default:
 		return fmt.Errorf("platform token: unexpected response %d from %s: %w%s",

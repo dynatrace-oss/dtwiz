@@ -108,14 +108,14 @@ When the `oauth-login` feature flag is enabled and dtwiz has an OAuth session bu
 - **GIVEN** a dtwiz token is stored for the environment and the session is valid
 - **AND** the tenant rejects the token, for example because an admin deleted its service user
 - **WHEN** the user runs a dtwiz command that needs the tenant
-- **THEN** dtwiz drops the stored token and creates a new one, on a new service user if the old one is gone
+- **THEN** dtwiz prints that the tenant rejected the token, drops it and creates a new one, on a new service user if the old one is gone
 
 #### Scenario: Recent token rejected
 
 - **GIVEN** a dtwiz token was created less than five minutes ago
 - **AND** the tenant rejects it
 - **WHEN** the user runs a dtwiz command that needs the tenant
-- **THEN** dtwiz keeps the token and does not create another
+- **THEN** dtwiz keeps the token, does not create another, and warns that the tenant rejected it
 
 #### Scenario: New token not yet accepted
 

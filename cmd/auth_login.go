@@ -76,7 +76,8 @@ func provisionToken(ctx context.Context, client *oauth.Client, environment strin
 	if errors.Is(err, oauth.ErrProvisioningNotAllowed) {
 		display.PrintlnColored(display.ColorWarning, "⚠ %s", provisioningNotAllowed())
 		display.PrintlnColored(display.ColorWarning, "  %s", provisioningNotAllowedHint)
-		return err
+		// The warning above explains it, so Execute doesn't repeat it.
+		return fmt.Errorf("%w: %w", installer.ErrAlreadyReported, err)
 	}
 	if err != nil {
 		return fmt.Errorf("create dtwiz's platform token: %w", err)
