@@ -37,5 +37,5 @@ func StoredPlatformToken(environment string) (*PlatformToken, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName}, nil
+	return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName, CreatedAt: r.TokenCreatedAt}, nil
 }

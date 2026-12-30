@@ -204,8 +204,22 @@ func checkAccessToken(envURL, token string) error {
 // "insufficient permissions".
 const platformTokenProbePath = "/platform/storage/query/v1/query:verify"
 
+// probeKey identifies a platform token for an environment.
+type probeKey struct{ envURL, token string }
+
+// acceptedProbe is the token getDtEnvironment found the tenant accepting, so
+// checkPlatformToken doesn't probe it again within the same command. It is
+// never set for a token dtwiz just created, which still needs its own check.
+var acceptedProbe probeKey
+
 // checkPlatformToken validates the platform token by verifying (not executing) a DQL statement.
+// Its invalid_token result (a 403) drives replacing dtwiz's own platform token
+// (see tokenRejected in credentials.go), so changing that mapping must keep
+// that in mind.
 func checkPlatformToken(envURL, token string) error {
+	if token != "" && (probeKey{envURL, token}) == acceptedProbe {
+		return nil
+	}
 	appsURL := strings.TrimRight(installer.AppsURL(envURL), "/")
 	queryURL := appsURL + platformTokenProbePath
 
@@ -232,7 +246,7 @@ func checkPlatformToken(envURL, token string) error {
 		return fmt.Errorf("platform token: authentication failed: %w",
 			&installer.AuthError{Reason: "authentication_failed"})
 	case errors.Is(apiErr, httpclient.ErrForbidden):
-		return fmt.Errorf("platform token: insufficient permissions: %w",
+		return fmt.Errorf("platform token: the tenant rejected it (403): it lacks a scope dtwiz needs or was deleted: %w",
 			&installer.AuthError{Reason: "invalid_token"})
 	default:
 		return fmt.Errorf("platform token: unexpected response %d from %s: %w%s",

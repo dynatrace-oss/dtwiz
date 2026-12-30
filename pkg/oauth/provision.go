@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 	"github.com/Dynatrace/dtctl/sdk/session"
@@ -71,6 +72,9 @@ type PlatformToken struct {
 	ServiceUserName string
 	// Created is true when the token was created by this call, not loaded.
 	Created bool
+	// CreatedAt is when dtwiz created the token, or the zero time for a token
+	// stored before dtwiz recorded it.
+	CreatedAt time.Time
 }
 
 // PlatformToken returns dtwiz's platform token for environment. A stored token
@@ -90,7 +94,7 @@ func (c *Client) PlatformToken(ctx context.Context, environment string) (*Platfo
 	if r.TokenVersion == TokenScopesVersion {
 		token, err := loadSecret(r, secretPlatformToken)
 		if err == nil {
-			return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName}, nil
+			return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName, CreatedAt: r.TokenCreatedAt}, nil
 		}
 		if !errors.Is(err, ErrNoSession) {
 			return nil, fmt.Errorf("read dtwiz's platform token: %w", err)
@@ -131,11 +135,32 @@ func (c *Client) PlatformToken(ctx context.Context, environment string) (*Platfo
 	if err := saveSecret(r, secretPlatformToken, token); err != nil {
 		return nil, fmt.Errorf("store dtwiz's platform token: %w", err)
 	}
-	r.TokenVersion = TokenScopesVersion
+	r.TokenVersion, r.TokenCreatedAt = TokenScopesVersion, time.Now().UTC()
 	if err := ix.save(); err != nil {
 		return nil, err
 	}
-	return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName, Created: true}, nil
+	return &PlatformToken{Token: token, ServiceUser: r.ServiceUser, ServiceUserName: r.ServiceUserName, Created: true, CreatedAt: r.TokenCreatedAt}, nil
+}
+
+// DiscardPlatformToken drops dtwiz's stored platform token for environment, so
+// the next PlatformToken call creates a new one. Use it when the tenant rejects
+// the token, for example because an admin deleted its service user. The
+// service user is kept: if it is gone, PlatformToken creates a new one. It
+// returns ErrNoSession when dtwiz isn't logged in to environment.
+func DiscardPlatformToken(environment string) error {
+	ix, err := loadIndex()
+	if err != nil {
+		return err
+	}
+	r := ix.find(normalize(environment))
+	if r == nil {
+		return ErrNoSession
+	}
+	if err := deleteSecret(r, secretPlatformToken); err != nil {
+		return fmt.Errorf("remove dtwiz's platform token: %w", err)
+	}
+	r.TokenVersion, r.TokenCreatedAt = 0, time.Time{}
+	return ix.save()
 }
 
 // newServiceUser creates dtwiz's service user and saves it in r at once: the

@@ -30,7 +30,7 @@ func TestCheckPlatformToken(t *testing.T) {
 	}{
 		{"200 ok", http.StatusOK, false, ""},
 		{"401 unauthorized", http.StatusUnauthorized, true, "platform token: authentication failed"},
-		{"403 forbidden", http.StatusForbidden, true, "platform token: insufficient permissions"},
+		{"403 forbidden", http.StatusForbidden, true, "platform token: the tenant rejected it (403)"},
 		{"500 server error", http.StatusInternalServerError, true, "unexpected response 500"},
 	}
 	for _, tt := range tests {

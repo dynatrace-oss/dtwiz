@@ -9,6 +9,7 @@ import (
 	"github.com/Dynatrace/dtctl/sdk/session"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 	"github.com/dynatrace-oss/dtwiz/pkg/oauth"
 )
 
@@ -127,6 +128,9 @@ func TestAuthLoginCmd_ProvisioningForbidden_NamesPermissions(t *testing.T) {
 	// Assert
 	if !errors.Is(err, oauth.ErrProvisioningNotAllowed) {
 		t.Fatalf("err = %v, want ErrProvisioningNotAllowed", err)
+	}
+	if !errors.Is(err, installer.ErrAlreadyReported) {
+		t.Errorf("err = %v, want ErrAlreadyReported so Execute doesn't repeat the warning", err)
 	}
 	for _, want := range append(oauth.ProvisioningPermissions, "--platform-token") {
 		if !strings.Contains(out, want) {

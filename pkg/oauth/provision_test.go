@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/zalando/go-keyring"
 )
@@ -211,6 +212,35 @@ func TestPlatformToken_Stored_ReusedWithoutCalls(t *testing.T) {
 	}
 	if len(iam.users) != 1 || len(iam.tokens) != 1 || auth.refreshes != refreshes {
 		t.Errorf("reuse made calls: %d service users, %d tokens, %d refreshes", len(iam.users), len(iam.tokens), auth.refreshes-refreshes)
+	}
+}
+
+func TestPlatformToken_RecordsCreationTime(t *testing.T) {
+	// Arrange
+	isolate(t)
+	client := provisionClient(t, &fakeAuth{}, &fakeIAM{})
+	before := time.Now()
+
+	// Act
+	created, err := client.PlatformToken(context.Background(), testEnv)
+	if err != nil {
+		t.Fatalf("PlatformToken: %v", err)
+	}
+	loaded, err := client.PlatformToken(context.Background(), testEnv)
+	if err != nil {
+		t.Fatalf("second PlatformToken: %v", err)
+	}
+	stored, err := StoredPlatformToken(testEnv)
+	if err != nil {
+		t.Fatalf("StoredPlatformToken: %v", err)
+	}
+
+	// Assert
+	if created.CreatedAt.Before(before.Add(-time.Second)) || time.Since(created.CreatedAt) > time.Minute {
+		t.Errorf("CreatedAt = %v, want about now", created.CreatedAt)
+	}
+	if !loaded.CreatedAt.Equal(created.CreatedAt) || !stored.CreatedAt.Equal(created.CreatedAt) {
+		t.Errorf("loaded %v and stored %v, want the creation time %v", loaded.CreatedAt, stored.CreatedAt, created.CreatedAt)
 	}
 }
 
@@ -449,5 +479,52 @@ func TestPlatformToken_NewServiceUserNotFound_ReturnsErrorWithoutRetry(t *testin
 	}
 	if len(iam.users) != 1 {
 		t.Errorf("service users created = %d, want 1", len(iam.users))
+	}
+}
+
+func TestDiscardPlatformToken_NextCallCreatesTokenOnSameServiceUser(t *testing.T) {
+	// Arrange
+	dir := isolate(t)
+	iam := &fakeIAM{}
+	client := provisionClient(t, &fakeAuth{}, iam)
+	if _, err := client.PlatformToken(context.Background(), testEnv); err != nil {
+		t.Fatalf("first PlatformToken: %v", err)
+	}
+
+	// Act
+	err := DiscardPlatformToken(testEnv)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("DiscardPlatformToken: %v", err)
+	}
+	if _, err := keyring.Get("dtwiz", testHost+".platform-token"); err == nil {
+		t.Error("platform token still in the keyring")
+	}
+	if _, ok := storedRefreshToken(t, testHost); !ok {
+		t.Error("the session's refresh token was removed")
+	}
+	if s := readIndex(t, dir)[0]; s["service_user"] != fakeUser {
+		t.Errorf("service user = %v, want %s kept", s["service_user"], fakeUser)
+	}
+	got, err := client.PlatformToken(context.Background(), testEnv)
+	if err != nil || !got.Created || got.ServiceUser != fakeUser {
+		t.Errorf("next PlatformToken = %+v (err %v), want a new token for %s", got, err, fakeUser)
+	}
+	if len(iam.users) != 1 || len(iam.tokens) != 2 {
+		t.Errorf("calls: %d service users, %d tokens; want 1 and 2", len(iam.users), len(iam.tokens))
+	}
+}
+
+func TestDiscardPlatformToken_NotLoggedIn_ReturnsNoSession(t *testing.T) {
+	// Arrange
+	isolate(t)
+
+	// Act
+	err := DiscardPlatformToken(testEnv)
+
+	// Assert
+	if !errors.Is(err, ErrNoSession) {
+		t.Errorf("err = %v, want ErrNoSession", err)
 	}
 }

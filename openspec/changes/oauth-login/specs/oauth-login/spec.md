@@ -103,6 +103,26 @@ When the `oauth-login` feature flag is enabled and dtwiz has an OAuth session bu
 - **WHEN** the user runs a dtwiz command that needs the tenant
 - **THEN** dtwiz creates a new token on the same service user and replaces the stored one
 
+#### Scenario: Stored token rejected
+
+- **GIVEN** a dtwiz token is stored for the environment and the session is valid
+- **AND** the tenant rejects the token, for example because an admin deleted its service user
+- **WHEN** the user runs a dtwiz command that needs the tenant
+- **THEN** dtwiz prints that the tenant rejected the token, drops it and creates a new one, on a new service user if the old one is gone
+
+#### Scenario: Recent token rejected
+
+- **GIVEN** a dtwiz token was created less than five minutes ago
+- **AND** the tenant rejects it
+- **WHEN** the user runs a dtwiz command that needs the tenant
+- **THEN** dtwiz keeps the token, does not create another, and warns that the tenant rejected it
+
+#### Scenario: New token not yet accepted
+
+- **GIVEN** dtwiz just created a token and the tenant still rejects it
+- **WHEN** the user runs a dtwiz command that needs the tenant
+- **THEN** dtwiz prints that it is waiting for the tenant to accept the token, and gives up after 30 seconds
+
 #### Scenario: Binding already exists
 
 - **GIVEN** the DtWiz Ingestion User policy is already bound to the service user

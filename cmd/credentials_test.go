@@ -3,16 +3,21 @@ package cmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Dynatrace/dtctl/sdk/session"
 
 	"github.com/dynatrace-oss/dtwiz/pkg/analyzer"
 	"github.com/dynatrace-oss/dtwiz/pkg/featureflags"
+	"github.com/dynatrace-oss/dtwiz/pkg/installer"
 	"github.com/dynatrace-oss/dtwiz/pkg/oauth"
 )
 
@@ -65,6 +70,7 @@ func loggedIn(t *testing.T) {
 		t.Fatalf("login: %v", err)
 	}
 	clearPlatformToken(t)
+	resetAcceptedProbe(t)
 }
 
 func TestGetDtEnvironment_LoggedIn_UsesDtwizToken(t *testing.T) {
@@ -192,6 +198,241 @@ func TestGetDtEnvironment_ProvisioningForbidden_NamesPermissions(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %s: %v", want, err)
 		}
+	}
+}
+
+// ageTokens moves the clock past minReplaceAge, so a token created by the
+// test counts as old.
+func ageTokens(t *testing.T) {
+	t.Helper()
+	orig := now
+	now = func() time.Time { return time.Now().Add(2 * minReplaceAge) }
+	t.Cleanup(func() { now = orig })
+}
+
+func TestGetDtEnvironment_RecentTokenRejected_KeepsToken(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	setEnvironmentFlag(t, testEnv)
+	stubCheckLoginToken(t, func(string, string) error {
+		return fmt.Errorf("platform token: rejected: %w", &installer.AuthError{Reason: "invalid_token"})
+	})
+
+	var tok string
+	var err error
+
+	// Act
+	out := captureAuthOutput(t, func() { _, _, tok, err = getDtEnvironment() })
+
+	// Assert
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if tok != testDtwizToken {
+		t.Errorf("token = %q, want the recent token %q kept", tok, testDtwizToken)
+	}
+	if stored, err := oauth.StoredPlatformToken(testEnv); err != nil || stored.Token != testDtwizToken {
+		t.Errorf("stored token changed: %v (err %v)", stored, err)
+	}
+	if !strings.Contains(out, "The tenant rejected dtwiz's platform token") {
+		t.Errorf("output does not warn that the token was rejected:\n%s", out)
+	}
+}
+
+// resetAcceptedProbe clears the remembered probe around a test.
+func resetAcceptedProbe(t *testing.T) {
+	t.Helper()
+	acceptedProbe = probeKey{}
+	t.Cleanup(func() { acceptedProbe = probeKey{} })
+}
+
+func TestGetDtEnvironment_StoredTokenAccepted_NotProbedAgain(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	setEnvironmentFlag(t, testEnv)
+	stubCheckLoginToken(t, func(string, string) error { return nil })
+	probes := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { probes++ }))
+	defer srv.Close()
+
+	// Act
+	_, _, tok, err := getDtEnvironment()
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if acceptedProbe != (probeKey{testEnv, tok}) {
+		t.Fatalf("remembered %+v, want the accepted stored token", acceptedProbe)
+	}
+	acceptedProbe = probeKey{srv.URL, tok} // the test tenant stands in for testEnv
+	errAccepted := checkPlatformToken(srv.URL, tok)
+	errOther := checkPlatformToken(srv.URL, tok+"-other")
+
+	// Assert
+	if errAccepted != nil || probes != 1 {
+		t.Errorf("got %d probes (err %v), want one, for the other token only", probes, errAccepted)
+	}
+	if errOther != nil {
+		t.Errorf("probe of the other token failed: %v", errOther)
+	}
+}
+
+func TestGetDtEnvironment_NewToken_NotRemembered(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	ageTokens(t)
+	setEnvironmentFlag(t, testEnv)
+	stubCheckLoginToken(t, func(_, token string) error {
+		if token == testDtwizToken {
+			return fmt.Errorf("platform token: rejected: %w", &installer.AuthError{Reason: "invalid_token"})
+		}
+		return nil
+	})
+
+	// Act
+	_, _, tok, err := getDtEnvironment()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if tok != testDtwizToken+"-2" {
+		t.Fatalf("token = %q, want the new token", tok)
+	}
+	if acceptedProbe != (probeKey{}) {
+		t.Error("the new token was remembered as probed, so the command would not check it")
+	}
+}
+
+func TestGetDtEnvironment_StoredTokenRejected_CreatesNewToken(t *testing.T) {
+	// A deleted token gets 403 (invalid_token); a 401 counts too.
+	for _, reason := range []string{"invalid_token", "authentication_failed"} {
+		t.Run(reason, func(t *testing.T) {
+			// Arrange
+			loggedIn(t)
+			ageTokens(t)
+			setEnvironmentFlag(t, testEnv)
+			var checked []string
+			stubCheckLoginToken(t, func(_, token string) error {
+				checked = append(checked, token)
+				if token != testDtwizToken {
+					return nil
+				}
+				return fmt.Errorf("platform token: rejected: %w", &installer.AuthError{Reason: reason})
+			})
+
+			var tok string
+			var err error
+
+			// Act
+			out := captureAuthOutput(t, func() { _, _, tok, err = getDtEnvironment() })
+
+			// Assert
+			if err != nil {
+				t.Fatalf("getDtEnvironment: %v", err)
+			}
+			want := testDtwizToken + "-2"
+			if tok != want {
+				t.Errorf("token = %q, want the new token %q", tok, want)
+			}
+			if len(checked) != 2 || checked[0] != testDtwizToken || checked[1] != want {
+				t.Errorf("checked %v, want the stored token, then the new one", checked)
+			}
+			stored, err := oauth.StoredPlatformToken(testEnv)
+			if err != nil || stored.Token != want {
+				t.Errorf("stored token = %v (err %v), want %q", stored, err, want)
+			}
+			if !strings.Contains(out, "creating a new one") {
+				t.Errorf("output does not say a new token is created:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestGetDtEnvironment_NewTokenNotYetAccepted_Waits(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	ageTokens(t)
+	setEnvironmentFlag(t, testEnv)
+	want := testDtwizToken + "-2"
+	newTokenChecks := 0
+	stubCheckLoginToken(t, func(_, token string) error {
+		if token == want {
+			newTokenChecks++
+			if newTokenChecks > 2 {
+				return nil
+			}
+		}
+		return fmt.Errorf("platform token: rejected: %w", &installer.AuthError{Reason: "invalid_token"})
+	})
+
+	// Act
+	var tok string
+	var err error
+	out := captureAuthOutput(t, func() { _, _, tok, err = getDtEnvironment() })
+
+	// Assert
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if tok != want {
+		t.Errorf("token = %q, want %q", tok, want)
+	}
+	if newTokenChecks != 3 {
+		t.Errorf("new token checked %d times, want 3 (rejected twice, then accepted)", newTokenChecks)
+	}
+	if strings.Count(out, "Waiting for the tenant to accept the new platform token") != 1 {
+		t.Errorf("output = %q, want the waiting line once", out)
+	}
+}
+
+func TestWaitUntilAccepted_NeverAccepted_ReturnsWhenContextEnds(t *testing.T) {
+	// Arrange
+	checks := 0
+	stubCheckLoginToken(t, func(string, string) error {
+		checks++
+		return fmt.Errorf("platform token: rejected: %w", &installer.AuthError{Reason: "invalid_token"})
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	done := make(chan struct{})
+
+	// Act
+	go func() {
+		captureAuthOutput(t, func() { waitUntilAccepted(ctx, testEnv, testDtwizToken) })
+		close(done)
+	}()
+
+	// Assert
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("waitUntilAccepted did not return after its context ended")
+	}
+	if checks < 2 {
+		t.Errorf("token checked %d times, want more than once", checks)
+	}
+}
+
+func TestGetDtEnvironment_StoredTokenCheckFails_KeepsToken(t *testing.T) {
+	// Arrange
+	loggedIn(t)
+	setEnvironmentFlag(t, testEnv)
+	stubCheckLoginToken(t, func(string, string) error {
+		return fmt.Errorf("platform token: environment not reachable: %w", &installer.NetworkError{Reason: "environment_not_reachable"})
+	})
+
+	// Act
+	_, _, tok, err := getDtEnvironment()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("getDtEnvironment: %v", err)
+	}
+	if tok != testDtwizToken {
+		t.Errorf("token = %q, want the stored token %q", tok, testDtwizToken)
+	}
+	if stored, err := oauth.StoredPlatformToken(testEnv); err != nil || stored.Token != testDtwizToken {
+		t.Errorf("stored token changed: %v (err %v)", stored, err)
 	}
 }
 
